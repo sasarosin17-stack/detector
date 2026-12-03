@@ -42,7 +42,7 @@ html, body {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    z-index: -2;
+    z-index: 0;
     background: #101820;
 }
 
@@ -57,7 +57,7 @@ html, body {
         #0008
     );
     pointer-events: none;
-    z-index: -1;
+    z-index: 1;
 }
 
 /* Игровой мир */
@@ -384,7 +384,7 @@ button:active {
         <div class="panel" id="compass">
             <div>КОМПАС</div>
             <div id="heading">0°</div>
-            <div id="direction">С</div>
+            <div id="direction">С</div><div id="sensorInfo" style="font-size:9px;opacity:.75">датчик: ожидание</div>
         </div>
 
     </div>
@@ -495,6 +495,12 @@ let demoWorld = false;
 
 let orientationBaseline = null;
 let orientationStarted = false;
+let lastGpsAccuracy = null;
+let lastGpsTimestamp = 0;
+let gpsCandidate = null;
+let orientationSource = "нет данных";
+let lastGoodHeading = null;
+let screenAngle = 0;
 
 
 /* ==================================================
@@ -624,7 +630,7 @@ function loadMonsters() {
     }
 }
 
-function createMonster(lat, lng, emoji, name) {
+function createMonster(lat, lng, emoji, name, isDemo = false) {
 
     const m = {
         id: crypto.randomUUID
@@ -637,7 +643,8 @@ function createMonster(lat, lng, emoji, name) {
         name: name || "Монстр",
         hp: 100,
         maxHp: 100,
-        alive: true
+        alive: true,
+        isDemo
     };
 
     monsters.push(m);
@@ -670,9 +677,9 @@ function createDemoWorld() {
     const b = destinationPoint(0, 0, 25, 45);
     const c = destinationPoint(0, 0, 18, 270);
 
-    createMonster(a.lat, a.lng, "👾", "Пиксель");
-    createMonster(b.lat, b.lng, "👻", "Призрак");
-    createMonster(c.lat, c.lng, "🐲", "Дракон");
+    createMonster(a.lat, a.lng, "👾", "Пиксель", true);
+    createMonster(b.lat, b.lng, "👻", "Призрак", true);
+    createMonster(c.lat, c.lng, "🐲", "Дракон", true);
 
     demoWorld = true;
 }
@@ -773,168 +780,160 @@ $("cameraButton").addEventListener("click", async () => {
 ================================================== */
 
 function startGPS() {
-
     if (!navigator.geolocation) {
         $("gpsStatus").textContent = "Недоступен";
+        $("message").textContent = "Браузер не поддерживает геолокацию.";
         return;
     }
 
-    if (gpsWatchId !== null) {
-        navigator.geolocation.clearWatch(gpsWatchId);
-    }
-
+    if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
     $("gpsStatus").textContent = "Поиск...";
 
-    gpsWatchId = navigator.geolocation.watchPosition(
+    gpsWatchId = navigator.geolocation.watchPosition(position => {
+        const c = position.coords;
+        const accuracy = Number(c.accuracy);
+        lastGpsAccuracy = accuracy;
 
-        position => {
-
-            player.lat = position.coords.latitude;
-            player.lng = position.coords.longitude;
-
-            player.gpsReady = true;
-
-            $("gpsStatus").textContent = "Подключён";
-
-            $("coordinates").textContent =
-                player.lat.toFixed(6) + ", " +
-                player.lng.toFixed(6);
-
-            // Удаляем тестовые объекты только при переходе
-            // от тестового мира к реальному GPS.
-            if (demoWorld) {
-
-                monsters = [];
-
-                monsterElements.forEach(el => el.remove());
-                monsterElements.clear();
-
-                demoWorld = false;
-
-                // Первые реальные монстры появляются
-                // рядом с настоящим местоположением.
-                const a = destinationPoint(
-                    player.lat, player.lng, 15, player.heading
-                );
-
-                const b = destinationPoint(
-                    player.lat, player.lng, 25,
-                    normalizeAngle(player.heading + 55)
-                );
-
-                createMonster(a.lat, a.lng, "👾", "Первый");
-                createMonster(b.lat, b.lng, "👻", "Второй");
-
-            } else if (monsters.length === 0) {
-
-                const a = destinationPoint(
-                    player.lat, player.lng, 15, player.heading
-                );
-
-                createMonster(a.lat, a.lng, "👾", "Первый");
-            }
-
-            renderWorld();
-        },
-
-        error => {
-
-            $("gpsStatus").textContent =
-                "Ошибка";
-
-            $("message").textContent =
-                "GPS: " + error.message;
-        },
-
-        {
-            enableHighAccuracy: true,
-            maximumAge: 500,
-            timeout: 15000
+        // Не используем заведомо неточные измерения: они создают сильные скачки.
+        if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude) ||
+            !Number.isFinite(accuracy) || accuracy > 45) {
+            $("gpsStatus").textContent = Number.isFinite(accuracy)
+                ? `Неточно (${Math.round(accuracy)} м)` : "Неточно";
+            return;
         }
-    );
-}
 
+        const now = position.timestamp || Date.now();
+        const next = { lat: c.latitude, lng: c.longitude };
+
+        if (!player.gpsReady || player.debug) {
+            player.lat = next.lat;
+            player.lng = next.lng;
+            player.gpsReady = true;
+        } else {
+            const jump = getDistance(player.lat, player.lng, next.lat, next.lng);
+            const elapsed = Math.max(1, (now - lastGpsTimestamp) / 1000);
+            // Отсекаем одиночные нереалистичные скачки координат.
+            if (jump > Math.max(35, elapsed * 12) && accuracy > 15) {
+                $("gpsStatus").textContent = `Скачок GPS (${Math.round(accuracy)} м)`;
+                return;
+            }
+            // Сглаживание: точные измерения имеют больший вес.
+            const weight = clamp(18 / Math.max(5, accuracy), 0.12, 0.65);
+            player.lat += (next.lat - player.lat) * weight;
+            player.lng += (next.lng - player.lng) * weight;
+        }
+
+        lastGpsTimestamp = now;
+        $("gpsStatus").textContent = `Точность ±${Math.round(accuracy)} м`;
+        $("coordinates").textContent = `${player.lat.toFixed(6)}, ${player.lng.toFixed(6)}`;
+
+        // Удаляем только тестовые объекты, включая сохранённые после перезапуска.
+        const hadDemo = monsters.some(m => m.isDemo || ["Пиксель", "Призрак", "Дракон"].includes(m.name));
+        if (demoWorld || hadDemo) {
+            monsters = monsters.filter(m => !(m.isDemo || ["Пиксель", "Призрак", "Дракон"].includes(m.name)));
+            monsterElements.forEach(el => el.remove());
+            monsterElements.clear();
+            demoWorld = false;
+            saveMonsters();
+        }
+
+        if (monsters.length === 0) {
+            const a = destinationPoint(player.lat, player.lng, 15, player.heading);
+            const b = destinationPoint(player.lat, player.lng, 25, normalizeAngle(player.heading + 55));
+            createMonster(a.lat, a.lng, "👾", "Первый");
+            createMonster(b.lat, b.lng, "👻", "Второй");
+        }
+        renderWorld();
+    }, error => {
+        $("gpsStatus").textContent = "Ошибка";
+        const messages = {
+            1: "Нет разрешения на геолокацию. Разреши доступ к местоположению для сайта.",
+            2: "Телефон пока не смог определить местоположение.",
+            3: "GPS не ответил вовремя. Попробуй ещё раз."
+        };
+        $("message").textContent = "GPS: " + (messages[error.code] || error.message);
+    }, {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 25000
+    });
+}
 
 /* ==================================================
    8. ОРИЕНТАЦИЯ ТЕЛЕФОНА
 ================================================== */
 
+function getScreenAngle() {
+    if (screen.orientation && Number.isFinite(screen.orientation.angle)) return screen.orientation.angle;
+    if (Number.isFinite(window.orientation)) return window.orientation;
+    return 0;
+}
+
 function handleOrientation(event) {
+    // На Android Chrome абсолютное событие предпочтительнее обычного.
+    if (event.alpha === null || event.alpha === undefined) return;
+    const alpha = Number(event.alpha);
+    const beta = Number(event.beta);
+    const gamma = Number(event.gamma);
+    if (!Number.isFinite(alpha)) return;
 
-    if (event.beta === null || event.beta === undefined) {
-        return;
-    }
+    screenAngle = getScreenAngle();
+    let heading;
 
-    // На iOS доступно отдельное значение компаса.
     if (Number.isFinite(event.webkitCompassHeading)) {
-
-        player.heading =
-            normalizeAngle(event.webkitCompassHeading);
-
-    } else if (Number.isFinite(event.alpha)) {
-
-        // Приближённое направление для устройств,
-        // не предоставляющих webkitCompassHeading.
-        player.heading =
-            normalizeAngle(360 - event.alpha);
+        heading = event.webkitCompassHeading;
+        orientationSource = "webkit compass";
+    } else {
+        // В Android Chrome alpha абсолютного события обычно идёт в обратную сторону.
+        // Поправка на поворот экрана обязательна при landscape.
+        heading = 360 - alpha + screenAngle;
+        orientationSource = event.absolute ? "absolute" : "обычный датчик (приближённо)";
     }
 
-    // Базовая точка наклона берётся при запуске датчика.
-    // Это позволяет считать наклон относительно исходного положения.
-    if (orientationBaseline === null) {
-        orientationBaseline = event.beta;
+    heading = normalizeAngle(heading);
+    if (lastGoodHeading === null) {
+        player.heading = heading;
+    } else {
+        // Циркулярное сглаживание, чтобы переход через 0° не давал скачок.
+        const diff = angleDifference(heading, lastGoodHeading);
+        player.heading = normalizeAngle(lastGoodHeading + diff * 0.22);
     }
+    lastGoodHeading = player.heading;
 
-    player.pitch = clamp(
-        event.beta - orientationBaseline,
-        -85,
-        85
-    );
-
+    if (Number.isFinite(beta) && Number.isFinite(gamma)) {
+        // Приближённый вертикальный наклон, а не измерение горизонта AR.
+        if (orientationBaseline === null) orientationBaseline = beta;
+        player.pitch = clamp(beta - orientationBaseline, -60, 60);
+    }
     updateCompass();
 }
 
 async function startOrientation() {
-
     if (orientationStarted) return;
 
-    if (
-        typeof DeviceOrientationEvent !== "undefined" &&
-        typeof DeviceOrientationEvent.requestPermission === "function"
-    ) {
-
-        const result =
-            await DeviceOrientationEvent.requestPermission();
-
-        if (result !== "granted") {
-            throw new Error("Разрешение на датчики не получено.");
-        }
+    if (typeof DeviceOrientationEvent === "undefined") {
+        throw new Error("Браузер не предоставляет датчики ориентации.");
     }
 
-    window.addEventListener(
-        "deviceorientation",
-        handleOrientation,
-        true
-    );
+    if (typeof DeviceOrientationEvent.requestPermission === "function") {
+        const result = await DeviceOrientationEvent.requestPermission();
+        if (result !== "granted") throw new Error("Разрешение на датчики не получено.");
+    }
 
+    // Если браузер умеет абсолютное событие, не смешиваем его с относительным.
+    // Иначе используем обычное событие как приближённый запасной вариант.
+    if ("ondeviceorientationabsolute" in window) {
+        window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+    } else {
+        window.addEventListener("deviceorientation", handleOrientation, true);
+    }
+    if (screen.orientation && screen.orientation.addEventListener) {
+        screen.orientation.addEventListener("change", () => {
+            screenAngle = getScreenAngle();
+        });
+    }
     orientationStarted = true;
 }
-
-function updateCompass() {
-
-    const directions = [
-        "С", "СВ", "В", "ЮВ",
-        "Ю", "ЮЗ", "З", "СЗ"
-    ];
-
-    const i = Math.round(player.heading / 45) % 8;
-
-    $("heading").textContent =
-        Math.round(player.heading) + "°";
-
-    $("direction").textContent = directions[i];
-}
-
 
 /* ==================================================
    9. 3D-ПРОЕКЦИЯ
@@ -963,17 +962,20 @@ function projectMonster(m) {
 
     const pitch = -player.pitch;
 
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const rect = $("game").getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const horizontalFov = width < height ? 58 : CONFIG.horizontalFov;
+    const verticalFov = width < height ? 72 : CONFIG.verticalFov;
 
     let x;
     let y;
 
     const horizontalLimit =
-        Math.tan(radians(CONFIG.horizontalFov / 2));
+        Math.tan(radians(horizontalFov / 2));
 
     const verticalLimit =
-        Math.tan(radians(CONFIG.verticalFov / 2));
+        Math.tan(radians(verticalFov / 2));
 
     if (Math.abs(yaw) >= 89.5) {
 
@@ -1013,14 +1015,10 @@ function projectMonster(m) {
 ================================================== */
 
 function getMonsterSize(distance) {
-
-    const t = clamp(
-        (30 - distance) / 28,
-        0,
-        1
-    );
-
-    return 30 + t * (CONFIG.maxSize - 30);
+    // Контрольные точки: 2 м = 250 CSS px, 30 м = 30 CSS px.
+    const d = clamp(distance, 2, 30);
+    const t = (30 - d) / 28;
+    return 30 + t * 220;
 }
 
 
@@ -1473,11 +1471,11 @@ async function startGame() {
 
     try {
 
-        // Разрешение датчиков запрашиваем после нажатия.
-        await startOrientation();
-
-        // Камера также запрашивает разрешение пользователя.
-        await startCamera();
+        // Оба разрешения запрашиваются после явного нажатия пользователя.
+        // Не ждём GPS: он запускается отдельно ниже.
+        const orientationPromise = startOrientation();
+        const cameraPromise = startCamera();
+        await Promise.all([orientationPromise, cameraPromise]);
 
         // Переходим к настоящим GPS-координатам.
         player.debug = false;
