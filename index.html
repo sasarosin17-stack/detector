@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Детектор Монстров</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a0a12;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    header {
+      width: 100%;
+      padding: 14px 16px;
+      background: linear-gradient(180deg, #12121f 0%, #0a0a12 100%);
+      border-bottom: 1px solid #1e1e2e;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      color: #7cffb2;
+      text-shadow: 0 0 12px rgba(124, 255, 178, 0.4);
+    }
+
+    header .subtitle { font-size: 0.7rem; color: #666; margin-top: 2px; }
+
+    .status-bar {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      margin-top: 8px;
+      font-size: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .status-item { display: flex; align-items: center; gap: 5px; }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #444;
+    }
+    .status-dot.online { background: #7cffb2; box-shadow: 0 0 8px #7cffb2; }
+    .status-dot.offline { background: #ff5c5c; }
+
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    /* ===== РАДАР ===== */
+    .radar-container {
+      position: relative;
+      width: 300px;
+      height: 300px;
+      margin: 12px 0;
+    }
+
+    #radar {
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, #0d1a14 0%, #0a0a12 70%);
+      border: 2px solid #1a3a2a;
+      box-shadow: 0 0 30px rgba(124, 255, 178, 0.12), inset 0 0 40px rgba(0,0,0,0.6);
+    }
+
+    .radar-overlay {
+      position: absolute; inset: 0;
+      pointer-events: none;
+      border-radius: 50%;
+      overflow: hidden;
+    }
+
+    .ring {
+      position: absolute;
+      border: 1px solid rgba(124, 255, 178, 0.12);
+      border-radius: 50%;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .ring-1 { width: 25%; height: 25%; }
+    .ring-2 { width: 50%; height: 50%; }
+    .ring-3 { width: 75%; height: 75%; }
+    .ring-4 { width: 100%; height: 100%; border-color: rgba(124, 255, 178, 0.25); }
+
+    .crosshair-h, .crosshair-v {
+      position: absolute;
+      background: rgba(124, 255, 178, 0.1);
+    }
+    .crosshair-h { width: 100%; height: 1px; top: 50%; left: 0; }
+    .crosshair-v { width: 1px; height: 100%; left: 50%; top: 0; }
+
+    .player {
+      position: absolute;
+      width: 12px; height: 12px;
+      background: #7cffb2;
+      border-radius: 50%;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 10px #7cffb2, 0 0 20px rgba(124, 255, 178, 0.5);
+      z-index: 20;
+    }
+    .player::after {
+      content: '';
+      position: absolute;
+      width: 20px; height: 20px;
+      border: 2px solid rgba(124, 255, 178, 0.35);
+      border-radius: 50%;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
+      100% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; }
+    }
+
+    .map-obj {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .map-obj.box {
+      border: 2px solid;
+      background: rgba(255,255,255,0.08);
+    }
+    .map-obj.circle {
+      border: 2px solid;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.08);
+    }
+    .map-obj.image {
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+    .map-obj.spawner {
+      width: 14px; height: 14px;
+      border-radius: 3px;
+      border: 2px solid;
+      background: rgba(0,0,0,0.4);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 8px;
+    }
+    .map-obj-label {
+      position: absolute;
+      font-size: 0.55rem;
+      white-space: nowrap;
+      transform: translate(-50%, -120%);
+      text-shadow: 0 0 4px #000;
+      color: #ccc;
+      pointer-events: none;
+    }
+
+    .monster-blip {
+      position: absolute;
+      width: 11px; height: 11px;
+      background: #ff5c5c;
+      border-radius: 50%;
+      box-shadow: 0 0 10px #ff5c5c;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .monster-blip.visible { opacity: 1; animation: blip-pulse 1.2s infinite; }
+    .monster-blip.hidden { opacity: 0; }
+    @keyframes blip-pulse {
+      0%, 100% { box-shadow: 0 0 8px #ff5c5c; }
+      50% { box-shadow: 0 0 16px #ff5c5c, 0 0 28px rgba(255,92,92,0.7); }
+    }
+    .monster-label {
+      position: absolute;
+      font-size: 0.6rem;
+      color: #ff8a8a;
+      white-space: nowrap;
+      transform: translate(-50%, -140%);
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+      text-shadow: 0 0 5px #000;
+    }
+    .monster-label.visible { opacity: 1; }
+
+    .scan-wave {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 0; height: 0;
+      border: 2px solid rgba(124, 255, 178, 0.55);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .scan-wave.active { animation: scan-expand 0.8s ease-out forwards; }
+    @keyframes scan-expand {
+      0% { width: 0; height: 0; opacity: 0.85; }
+      100% { width: 100%; height: 100%; opacity: 0; }
+    }
+
+    /* ===== КОНТРОЛЫ ===== */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    #scanBtn {
+      position: relative;
+      width: 150px; height: 48px;
+      border: none; border-radius: 10px;
+      background: linear-gradient(145deg, #1a3a2a, #0f2a1c);
+      color: #7cffb2;
+      font-size: 0.95rem; font-weight: 600; letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4), inset 0 1px 0 rgba(124,255,178,0.12);
+      transition: all 0.2s;
+      overflow: hidden;
+    }
+    #scanBtn:hover:not(:disabled) {
+      background: linear-gradient(145deg, #224a36, #153528);
+    }
+    #scanBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #scanBtn .cooldown-bar {
+      position: absolute; bottom: 0; left: 0; height: 3px;
+      background: #7cffb2; width: 0%;
+    }
+    #scanBtn.cooling .cooldown-bar {
+      transition: width 1s linear; width: 100%;
+    }
+
+    .controls-hint {
+      font-size: 0.7rem; color: #555; text-align: center; line-height: 1.35;
+    }
+    .controls-hint kbd {
+      display: inline-block; padding: 1px 5px;
+      background: #1a1a28; border: 1px solid #2a2a3a;
+      border-radius: 3px; font-family: monospace; font-size: 0.65rem; color: #7cffb2;
+    }
+
+    .info-panel {
+      width: 100%;
+      background: #12121f;
+      border: 1px solid #1e1e2e;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-size: 0.8rem;
+    }
+    .info-panel h3 { font-size: 0.85rem; color: #7cffb2; margin-bottom: 6px; }
+    .info-row {
+      display: flex; justify-content: space-between;
+      padding: 3px 0; border-bottom: 1px solid #1a1a28;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-label { color: #777; }
+    .info-value { color: #ccc; font-family: monospace; font-size: 0.75rem; }
+
+    .log {
+      width: 100%; max-height: 100px; overflow-y: auto;
+      background: #0d0d16; border: 1px solid #1e1e2e;
+      border-radius: 8px; padding: 8px; margin-top: 10px;
+      font-size: 0.7rem; font-family: monospace; color: #7a9a8a;
+    }
+    .log-entry { margin-bottom: 3px; }
+    .log-entry.danger { color: #ff8a8a; }
+    .log-entry.success { color: #7cffb2; }
+    .log-entry.info { color: #8ab4ff; }
+
+    .permission-hint {
+      text-align: center; padding: 20px; color: #888;
+      font-size: 0.9rem; line-height: 1.5;
+    }
+    .permission-hint button {
+      margin-top: 12px; padding: 10px 22px;
+      background: #1a3a2a; border: 1px solid #2a5a3a;
+      color: #7cffb2; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+    }
+
+    /* ===== АДМИН ===== */
+    .admin-toggle-row {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+    .admin-toggle-row input {
+      flex: 1;
+      padding: 8px 10px;
+      background: #12121f;
+      border: 1px solid #2a2a3a;
+      border-radius: 6px;
+      color: #ccc;
+      font-size: 0.85rem;
+    }
+    .admin-toggle-row button {
+      padding: 8px 14px;
+      background: #1a1a2a;
+      border: 1px solid #3a3a4a;
+      color: #aaa;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .admin-toggle-row button:hover { border-color: #7cffb2; color: #7cffb2; }
+
+    .admin-panel {
+      display: none;
+      width: 100%;
+      margin-top: 12px;
+      background: #0f0f1a;
+      border: 1px solid #2a3a2a;
+      border-radius: 10px;
+      padding: 12px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    .admin-panel.open { display: block; }
+
+    .admin-panel h2 {
+      font-size: 1rem;
+      color: #7cffb2;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .admin-section {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #1a1a28;
+    }
+    .admin-section:last-child { border-bottom: none; }
+
+    .admin-section h4 {
+      font-size: 0.8rem;
+      color: #aaa;
+      margin-bottom: 8px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid #2a4a3a;
+      background: #15251c;
+      color: #7cffb2;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1a3a2a; }
+    .btn.danger { border-color: #5a2a2a; background: #251515; color: #ff8a8a; }
+    .btn.primary { background: #1a3a2a; border-color: #3a6a4a; }
+    .btn.small { padding: 4px 8px; font-size: 0.7rem; }
+
+    .obj-list {
+      max-height: 180px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+    }
+    .obj-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: #12121f;
+      border: 1px solid #1e1e2e;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .obj-item:hover, .obj-item.selected {
+      border-color: #3a6a4a;
+      background: #15251c;
+    }
+    .obj-item .type-badge {
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.65rem;
+      background: #1a2a1a;
+      color: #7cffb2;
+    }
+    .obj-item .obj-name { flex: 1; color: #ccc; }
+    .obj-item .obj-coords { color: #666; font-family: monospace; font-size: 0.65rem; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .form-grid.full { grid-template-columns: 1fr; }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .form-field label {
+      font-size: 0.65rem;
+      color: #777;
+    }
+    .form-field input, .form-field select, .form-field textarea {
+      padding: 6px 8px;
+      background: #12121f;
+      border: 1px solid #2a2a3a;
+      border-radius: 5px;
+      color: #ddd;
+      font-size: 0.8rem;
+    }
+    .form-field input[type="color"] {
+      padding: 2px;
+      height: 32px;
+      cursor: pointer;
+    }
+    .form-field input[type="checkbox"] {
+      width: 16px; height: 16px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .checkbox-row label { font-size: 0.75rem; color: #aaa; }
+
+    .monster-checkboxes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .monster-checkboxes label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.75rem;
+      color: #bbb;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>☢ ДЕТЕКТОР МОНСТРОВ</h1>
+    <div class="subtitle">Геолокационный радар · Карты · v0.3</div>
+    <div class="status-bar">
+      <div class="status-item">
+        <div class="status-dot" id="gpsDot"></div>
+        <span id="gpsStatus">GPS: ожидание...</span>
+      </div>
+      <div class="status-item">
+        <div class="status-dot online" id="scanDot"></div>
+        <span id="scanStatus">Скан: готов</span>
+      </div>
+      <div class="status-item">
+        <div class="status-dot" id="mapDot"></div>
+        <span id="mapStatus">Карта: —</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="main">
+    <div id="permissionBlock" class="permission-hint">
+      Для работы радара нужно разрешить доступ к геолокации.<br>
+      На ПК будет режим стрелок.
+      <br>
+      <button onclick="initApp()">Запустить</button>
+    </div>
+
+    <div id="appBlock" style="display: none; width: 100%; flex-direction: column; align-items: center;">
+      <div class="radar-container">
+        <canvas id="radar" width="300" height="300"></canvas>
+        <div class="radar-overlay" id="radarOverlay">
+          <div class="ring ring-1"></div>
+          <div class="ring ring-2"></div>
+          <div class="ring ring-3"></div>
+          <div class="ring ring-4"></div>
+          <div class="crosshair-h"></div>
+          <div class="crosshair-v"></div>
+          <div class="player"></div>
+          <div class="scan-wave" id="scanWave"></div>
+          <!-- объекты карты и монстры добавляются динамически -->
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="scanBtn">
+          СКАН
+          <div class="cooldown-bar"></div>
+        </button>
+        <div class="controls-hint" id="controlsHint">
+          Монстры видны <b>3 сек</b> после скана
+        </div>
+      </div>
+
+      <div class="info-panel">
+        <h3>Данные радара</h3>
+        <div class="info-row">
+          <span class="info-label">Твои координаты</span>
+          <span class="info-value" id="playerCoords">—</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Объектов на карте</span>
+          <span class="info-value" id="objCount">0</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Монстров рядом</span>
+          <span class="info-value" id="monsterCount">0</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Ближайший</span>
+          <span class="info-value" id="nearestInfo">—</span>
+        </div>
+      </div>
+
+      <div class="log" id="log"></div>
+
+      <!-- Вход в админку -->
+      <div class="admin-toggle-row">
+        <input type="password" id="adminCode" placeholder="Код доступа..." maxlength="12">
+        <button id="adminUnlockBtn">Админ</button>
+      </div>
+
+      <!-- Админ-панель -->
+      <div class="admin-panel" id="adminPanel">
+        <h2>
+          Админ · Редактор карты
+          <button class="btn small danger" id="adminCloseBtn">Закрыть</button>
+        </h2>
+
+        <div class="admin-section">
+          <h4>Объекты карты</h4>
+          <div class="obj-list" id="objList"></div>
+          <div class="btn-row">
+            <button class="btn" data-add="box">+ Коробка</button>
+            <button class="btn" data-add="circle">+ Круг</button>
+            <button class="btn" data-add="image">+ Картинка</button>
+            <button class="btn" data-add="spawner">+ Спавнер</button>
+          </div>
+        </div>
+
+        <div class="admin-section" id="editSection" style="display:none;">
+          <h4>Редактирование: <span id="editTypeLabel">—</span></h4>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Название</label>
+              <input type="text" id="fName" placeholder="Объект">
+            </div>
+            <div class="form-field">
+              <label>Цвет</label>
+              <input type="color" id="fColor" value="#7cffb2">
+            </div>
+            <div class="form-field">
+              <label>Широта (lat)</label>
+              <input type="number" id="fLat" step="0.00001">
+            </div>
+            <div class="form-field">
+              <label>Долгота (lng)</label>
+              <input type="number" id="fLng" step="0.00001">
+            </div>
+            <div class="form-field" id="fieldW">
+              <label>Ширина (м)</label>
+              <input type="number" id="fWidth" value="20" min="1" step="1">
+            </div>
+            <div class="form-field" id="fieldH">
+              <label>Высота / Радиус (м)</label>
+              <input type="number" id="fHeight" value="20" min="1" step="1">
+            </div>
+          </div>
+
+          <div class="form-field full" id="fieldUrl" style="display:none; margin-top:8px;">
+            <label>URL картинки</label>
+            <input type="text" id="fUrl" placeholder="https://...">
+          </div>
+
+          <div id="spawnerFields" style="display:none; margin-top:10px;">
+            <div class="form-field">
+              <label>Частота спавна (сек)</label>
+              <input type="number" id="fFreq" value="15" min="3" step="1">
+            </div>
+            <div class="form-field" style="margin-top:6px;">
+              <label>Каких монстров спавнить</label>
+              <div class="monster-checkboxes" id="monsterChecks">
+                <label><input type="checkbox" value="Тень" checked> Тень</label>
+                <label><input type="checkbox" value="Волк"> Волк</label>
+                <label><input type="checkbox" value="Слизень"> Слизень</label>
+                <label><input type="checkbox" value="Призрак"> Призрак</label>
+                <label><input type="checkbox" value="Голем"> Голем</label>
+              </div>
+            </div>
+            <div class="checkbox-row">
+              <input type="checkbox" id="fVisible" checked>
+              <label for="fVisible">Спавнер видим на радаре</label>
+            </div>
+          </div>
+
+          <div class="checkbox-row" style="margin-top:8px;">
+            <input type="checkbox" id="fCollision">
+            <label for="fCollision">Коллизия (столкновение)</label>
+          </div>
+
+          <div class="btn-row" style="margin-top:10px;">
+            <button class="btn primary" id="btnApply">Применить</button>
+            <button class="btn" id="btnSetHere">Поставить сюда (мои коорд.)</button>
+            <button class="btn danger" id="btnDelete">Удалить</button>
+          </div>
+        </div>
+
+        <div class="admin-section">
+          <h4>Карта (общая для всех)</h4>
+          <div class="btn-row">
+            <button class="btn primary" id="btnSaveMap">💾 Сохранить карту</button>
+            <button class="btn" id="btnReloadMap">↻ Загрузить</button>
+            <button class="btn danger" id="btnClearMap">Очистить карту</button>
+          </div>
+          <div style="font-size:0.7rem; color:#666; margin-top:6px;">
+            Карта хранится в Firebase и одинакова у всех игроков.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // ============== FIREBASE ==============
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCu9VKI5GcE6AngclPEONTmtMzDLvyiOM0",
+      authDomain: "radar-f9a5e.firebaseapp.com",
+      projectId: "radar-f9a5e",
+      storageBucket: "radar-f9a5e.firebasestorage.app",
+      messagingSenderId: "769036660241",
+      appId: "1:769036660241:web:e003b70e3a059104094bb0",
+      measurementId: "G-BFYBPVYWN8"
+    };
+
+    const fbApp = initializeApp(firebaseConfig);
+    try { getAnalytics(fbApp); } catch(e) {}
+    const db = getFirestore(fbApp);
+    const mapDocRef = doc(db, "maps", "current");
+
+    // ============== КОНФИГ ==============
+    const SCAN_COOLDOWN_MS = 1000;
+    const SCAN_VISIBLE_MS = 3000;
+    const SCAN_RANGE_METERS = 250;
+    const RADAR_RADIUS_PX = 150;
+    const MAX_DISPLAY_METERS = 300;
+    const MOVE_STEP_LAT = 0.000072;
+    const MOVE_STEP_LNG = 0.0001;
+    const ADMIN_CODE = "675259";
+
+    const MONSTER_OFFSET = { lat: 0.0009, lng: 0.0007 };
+
+    // Каталог монстров
+    const BESTIARY = {
+      "Тень":   { color: "#ff5c5c" },
+      "Волк":   { color: "#ffaa44" },
+      "Слизень":{ color: "#44ff88" },
+      "Призрак":{ color: "#88aaff" },
+      "Голем":  { color: "#cc8844" }
+    };
+
+    // ============== СОСТОЯНИЕ ==============
+    let playerPos = null;
+    let isCooling = false;
+    let isMobile = false;
+    let usingKeyboard = false;
+    let keys = { up: false, down: false, left: false, right: false };
+    let watchId = null;
+
+    // Карта
+    let mapObjects = [];          // объекты карты (box, circle, image, spawner)
+    let selectedObjId = null;
+    let isAdmin = false;
+
+    // Монстры (статичные + заспавненные)
+    let monsters = [];            // { id, name, lat, lng, color, fromSpawner? }
+    let visibilityUntil = 0;      // timestamp — до какого времени видны после скана
+    let spawnerTimers = {};       // id спавнера → interval id
+
+    // ============== УТИЛИТЫ ==============
+    function toRad(d) { return d * Math.PI / 180; }
+    function toDeg(r) { return r * 180 / Math.PI; }
+
+    function distanceMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function bearingDegrees(lat1, lng1, lat2, lng2) {
+      const dLng = toRad(lng2 - lng1);
+      const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1))*Math.sin(toRad(lat2)) - Math.sin(toRad(lat1))*Math.cos(toRad(lat2))*Math.cos(dLng);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function uid() {
+      return 'o' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function log(msg, type = '') {
+      const el = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry' + (type ? ' ' + type : '');
+      const time = new Date().toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+      entry.textContent = `[${time}] ${msg}`;
+      el.prepend(entry);
+      while (el.children.length > 40) el.removeChild(el.lastChild);
+    }
+
+    function detectDevice() {
+      const ua = navigator.userAgent || '';
+      const hasTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+      const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+      isMobile = (hasTouch && mobileUA) || (hasTouch && window.innerWidth < 900);
+      return isMobile;
+    }
+
+    // ============== ГЕО / РЕЖИМЫ ==============
+    window.initApp = function() {
+      document.getElementById('permissionBlock').style.display = 'none';
+      document.getElementById('appBlock').style.display = 'flex';
+
+      detectDevice();
+      const hint = document.getElementById('controlsHint');
+
+      if (isMobile) {
+        hint.innerHTML = 'Телефон: движение через GPS<br>Монстры видны <b>3 сек</b> после скана';
+        log('Телефон → режим GPS');
+        startGpsMode();
+      } else {
+        hint.innerHTML = 'ПК: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> — движение<br>Монстры видны <b>3 сек</b> после скана';
+        log('ПК → режим стрелок');
+        startKeyboardOnlyMode();
+      }
+
+      // Подписка на карту
+      subscribeMap();
+    };
+
+    function startGpsMode() {
+      if (!navigator.geolocation) {
+        log('Геолокация не поддерживается', 'danger');
+        return;
+      }
+      document.getElementById('gpsStatus').textContent = 'GPS: ожидание...';
+      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+        enableHighAccuracy: true, maximumAge: 2000, timeout: 15000
+      });
+    }
+
+    function startKeyboardOnlyMode() {
+      playerPos = { lat: 55.7558, lng: 37.6173 };
+      usingKeyboard = true;
+      // Статичный монстр по умолчанию, если карта пуста
+      ensureDefaultMonster();
+      document.getElementById('gpsDot').className = 'status-dot online';
+      document.getElementById('gpsStatus').textContent = 'ПК: стрелки';
+      document.getElementById('playerCoords').textContent =
+        `${playerPos.lat.toFixed(5)}, ${playerPos.lng.toFixed(5)}`;
+      log('Управление: ↑ ↓ ← →', 'success');
+      updateAll();
+    }
+
+    function onPosition(pos) {
+      if (!isMobile && usingKeyboard) return;
+      const { latitude, longitude, accuracy } = pos.coords;
+      playerPos = { lat: latitude, lng: longitude };
+      ensureDefaultMonster();
+      document.getElementById('gpsDot').className = 'status-dot online';
+      document.getElementById('gpsStatus').textContent = `GPS: ±${Math.round(accuracy)} м`;
+      document.getElementById('playerCoords').textContent =
+        `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+      updateAll();
+    }
+
+    function onPositionError(err) {
+      document.getElementById('gpsDot').className = 'status-dot offline';
+      if (isMobile) {
+        document.getElementById('gpsStatus').textContent = 'GPS: ошибка';
+        log(`Ошибка GPS: ${err.message}`, 'danger');
+      } else {
+        if (!playerPos) startKeyboardOnlyMode();
+        document.getElementById('gpsStatus').textContent = 'ПК: стрелки';
+      }
+    }
+
+    function ensureDefaultMonster() {
+      // Если на карте нет ни одного монстра и нет спавнеров — добавим одного статичного
+      if (!playerPos) return;
+      const hasMonster = monsters.some(m => !m.fromSpawner);
+      const hasSpawner = mapObjects.some(o => o.type === 'spawner');
+      if (!hasMonster && !hasSpawner && monsters.length === 0) {
+        monsters.push({
+          id: 'default',
+          name: 'Тень',
+          lat: playerPos.lat + MONSTER_OFFSET.lat,
+          lng: playerPos.lng + MONSTER_OFFSET.lng,
+          color: BESTIARY['Тень'].color,
+          fromSpawner: false
+        });
+        log('Статичный монстр «Тень» добавлен (~100 м СВ)', 'success');
+      }
+    }
+
+    // ============== КЛАВИАТУРА ==============
+    function movePlayer(dLat, dLng) {
+      if (!playerPos || isMobile) return;
+      usingKeyboard = true;
+      playerPos.lat += dLat;
+      playerPos.lng += dLng;
+      document.getElementById('gpsStatus').textContent = 'ПК: стрелки';
+      document.getElementById('playerCoords').textContent =
+        `${playerPos.lat.toFixed(5)}, ${playerPos.lng.toFixed(5)}`;
+      updateAll();
+    }
+
+    function handleMovement() {
+      if (isMobile) return;
+      let moved = false;
+      if (keys.up)    { movePlayer( MOVE_STEP_LAT, 0); moved = true; }
+      if (keys.down)  { movePlayer(-MOVE_STEP_LAT, 0); moved = true; }
+      if (keys.left)  { movePlayer(0, -MOVE_STEP_LNG); moved = true; }
+      if (keys.right) { movePlayer(0,  MOVE_STEP_LNG); moved = true; }
+      if (moved) requestAnimationFrame(handleMovement);
+    }
+
+    window.addEventListener('keydown', e => {
+      if (isMobile) return;
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+      if (e.key === 'ArrowUp') keys.up = true;
+      if (e.key === 'ArrowDown') keys.down = true;
+      if (e.key === 'ArrowLeft') keys.left = true;
+      if (e.key === 'ArrowRight') keys.right = true;
+      if (keys.up || keys.down || keys.left || keys.right) requestAnimationFrame(handleMovement);
+    });
+    window.addEventListener('keyup', e => {
+      if (isMobile) return;
+      if (e.key === 'ArrowUp') keys.up = false;
+      if (e.key === 'ArrowDown') keys.down = false;
+      if (e.key === 'ArrowLeft') keys.left = false;
+      if (e.key === 'ArrowRight') keys.right = false;
+    });
+
+    // ============== КАРТА (Firebase) ==============
+    function subscribeMap() {
+      document.getElementById('mapStatus').textContent = 'Карта: загрузка...';
+      onSnapshot(mapDocRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          mapObjects = data.objects || [];
+          // Статичные монстры из карты (если сохраняли)
+          if (data.staticMonsters) {
+            // убираем старых не-спавнерных
+            monsters = monsters.filter(m => m.fromSpawner);
+            data.staticMonsters.forEach(m => monsters.push({ ...m, fromSpawner: false }));
+          }
+          document.getElementById('mapDot').className = 'status-dot online';
+          document.getElementById('mapStatus').textContent = `Карта: ${mapObjects.length} объ.`;
+          log(`Карта загружена: ${mapObjects.length} объектов`, 'info');
+          restartSpawners();
+          if (isAdmin) renderObjList();
+          updateAll();
+        } else {
+          document.getElementById('mapDot').className = 'status-dot offline';
+          document.getElementById('mapStatus').textContent = 'Карта: пусто';
+          log('Карта в Firebase пуста — можно создать в админке', 'info');
+        }
+      }, (err) => {
+        document.getElementById('mapDot').className = 'status-dot offline';
+        document.getElementById('mapStatus').textContent = 'Карта: ошибка';
+        log(`Ошибка карты: ${err.message}`, 'danger');
+      });
+    }
+
+    async function saveMap() {
+      try {
+        const staticMonsters = monsters.filter(m => !m.fromSpawner).map(m => ({
+          id: m.id, name: m.name, lat: m.lat, lng: m.lng, color: m.color
+        }));
+        await setDoc(mapDocRef, {
+          objects: mapObjects,
+          staticMonsters,
+          updatedAt: Date.now()
+        });
+        log('Карта сохранена в Firebase — у всех обновится', 'success');
+        document.getElementById('mapDot').className = 'status-dot online';
+        document.getElementById('mapStatus').textContent = `Карта: ${mapObjects.length} объ.`;
+      } catch (err) {
+        log(`Ошибка сохранения: ${err.message}`, 'danger');
+        console.error(err);
+      }
+    }
+
+    async function clearMap() {
+      if (!confirm('Очистить всю карту у всех игроков?')) return;
+      mapObjects = [];
+      monsters = monsters.filter(m => m.fromSpawner); // оставляем только живых заспавненных
+      stopAllSpawners();
+      await saveMap();
+      renderObjList();
+      selectedObjId = null;
+      document.getElementById('editSection').style.display = 'none';
+      updateAll();
+    }
+
+    // ============== СПАВНЕРЫ ==============
+    function stopAllSpawners() {
+      Object.values(spawnerTimers).forEach(id => clearInterval(id));
+      spawnerTimers = {};
+    }
+
+    function restartSpawners() {
+      stopAllSpawners();
+      mapObjects.filter(o => o.type === 'spawner').forEach(sp => {
+        const freq = Math.max(3, (sp.frequency || 15)) * 1000;
+        // первый спавн через 2 сек, потом по частоте
+        setTimeout(() => spawnFrom(sp), 2000);
+        spawnerTimers[sp.id] = setInterval(() => spawnFrom(sp), freq);
+      });
+    }
+
+    function spawnFrom(spawner) {
+      if (!spawner.monsters || spawner.monsters.length === 0) return;
+      const name = spawner.monsters[Math.floor(Math.random() * spawner.monsters.length)];
+      const color = (BESTIARY[name] && BESTIARY[name].color) || '#ff5c5c';
+      // Небольшой разброс вокруг спавнера (±15 м)
+      const jitterLat = (Math.random() - 0.5) * 0.0003;
+      const jitterLng = (Math.random() - 0.5) * 0.0003;
+      const m = {
+        id: uid(),
+        name,
+        lat: spawner.lat + jitterLat,
+        lng: spawner.lng + jitterLng,
+        color,
+        fromSpawner: true,
+        spawnedAt: Date.now()
+      };
+      monsters.push(m);
+      log(`Спавн: «${name}» у ${spawner.name || 'спавнера'}`, 'danger');
+      // Автоудаление через 60 сек
+      setTimeout(() => {
+        monsters = monsters.filter(x => x.id !== m.id);
+        updateAll();
+      }, 60000);
+      updateAll();
+    }
+
+    // ============== РАДАР / ОТРИСОВКА ==============
+    function latLngToRadar(lat, lng) {
+      if (!playerPos) return null;
+      const dist = distanceMeters(playerPos.lat, playerPos.lng, lat, lng);
+      const bearing = bearingDegrees(playerPos.lat, playerPos.lng, lat, lng);
+      const scale = RADAR_RADIUS_PX / MAX_DISPLAY_METERS;
+      const r = Math.min(dist * scale, RADAR_RADIUS_PX - 6);
+      const angleRad = toRad(bearing - 90);
+      return {
+        x: RADAR_RADIUS_PX + r * Math.cos(angleRad),
+        y: RADAR_RADIUS_PX + r * Math.sin(angleRad),
+        dist,
+        bearing
+      };
+    }
+
+    function metersToPx(meters) {
+      return (meters / MAX_DISPLAY_METERS) * RADAR_RADIUS_PX;
+    }
+
+    function updateAll() {
+      renderMapObjects();
+      renderMonsters();
+      updateInfoPanel();
+    }
+
+    function renderMapObjects() {
+      const overlay = document.getElementById('radarOverlay');
+      // Удаляем старые map-obj
+      overlay.querySelectorAll('.map-obj, .map-obj-label').forEach(el => el.remove());
+
+      if (!playerPos) return;
+
+      mapObjects.forEach(obj => {
+        const pos = latLngToRadar(obj.lat, obj.lng);
+        if (!pos) return;
+        // Не рисуем слишком далёкие
+        if (pos.dist > MAX_DISPLAY_METERS * 1.2) return;
+
+        if (obj.type === 'spawner' && obj.visible === false) return;
+
+        let el;
+        if (obj.type === 'image' && obj.url) {
+          el = document.createElement('img');
+          el.src = obj.url;
+          el.className = 'map-obj image';
+          const w = metersToPx(obj.width || 20);
+          const h = metersToPx(obj.height || 20);
+          el.style.width = Math.max(8, w) + 'px';
+          el.style.height = Math.max(8, h) + 'px';
+        } else if (obj.type === 'circle') {
+          el = document.createElement('div');
+          el.className = 'map-obj circle';
+          const d = metersToPx((obj.height || obj.width || 20) * 2);
+          el.style.width = Math.max(6, d) + 'px';
+          el.style.height = Math.max(6, d) + 'px';
+          el.style.borderColor = obj.color || '#7cffb2';
+        } else if (obj.type === 'spawner') {
+          el = document.createElement('div');
+          el.className = 'map-obj spawner';
+          el.style.borderColor = obj.color || '#aa66ff';
+          el.textContent = '◉';
+          el.style.color = obj.color || '#aa66ff';
+        } else {
+          // box
+          el = document.createElement('div');
+          el.className = 'map-obj box';
+          el.style.width = Math.max(6, metersToPx(obj.width || 20)) + 'px';
+          el.style.height = Math.max(6, metersToPx(obj.height || 20)) + 'px';
+          el.style.borderColor = obj.color || '#7cffb2';
+        }
+
+        el.style.left = pos.x + 'px';
+        el.style.top = pos.y + 'px';
+        overlay.appendChild(el);
+
+        if (obj.name) {
+          const lab = document.createElement('div');
+          lab.className = 'map-obj-label';
+          lab.textContent = obj.name;
+          lab.style.left = pos.x + 'px';
+          lab.style.top = pos.y + 'px';
+          lab.style.color = obj.color || '#ccc';
+          overlay.appendChild(lab);
+        }
+      });
+    }
+
+    function renderMonsters() {
+      const overlay = document.getElementById('radarOverlay');
+      overlay.querySelectorAll('.monster-blip, .monster-label').forEach(el => el.remove());
+
+      if (!playerPos) return;
+      const now = Date.now();
+      const visible = now < visibilityUntil;
+
+      monsters.forEach(m => {
+        const pos = latLngToRadar(m.lat, m.lng);
+        if (!pos || pos.dist > MAX_DISPLAY_METERS * 1.1) return;
+
+        const blip = document.createElement('div');
+        blip.className = 'monster-blip' + (visible && pos.dist <= SCAN_RANGE_METERS ? ' visible' : ' hidden');
+        blip.style.background = m.color || '#ff5c5c';
+        blip.style.boxShadow = `0 0 10px ${m.color || '#ff5c5c'}`;
+        blip.style.left = pos.x + 'px';
+        blip.style.top = pos.y + 'px';
+        overlay.appendChild(blip);
+
+        const lab = document.createElement('div');
+        lab.className = 'monster-label' + (visible && pos.dist <= SCAN_RANGE_METERS ? ' visible' : '');
+        lab.textContent = m.name;
+        lab.style.color = m.color || '#ff8a8a';
+        lab.style.left = pos.x + 'px';
+        lab.style.top = pos.y + 'px';
+        overlay.appendChild(lab);
+      });
+    }
+
+    function updateInfoPanel() {
+      if (!playerPos) return;
+      document.getElementById('objCount').textContent = mapObjects.length;
+
+      const inRange = monsters.filter(m => {
+        const d = distanceMeters(playerPos.lat, playerPos.lng, m.lat, m.lng);
+        return d <= SCAN_RANGE_METERS;
+      });
+      document.getElementById('monsterCount').textContent = inRange.length;
+
+      if (monsters.length === 0) {
+        document.getElementById('nearestInfo').textContent = '—';
+        return;
+      }
+      let nearest = null, minD = Infinity;
+      monsters.forEach(m => {
+        const d = distanceMeters(playerPos.lat, playerPos.lng, m.lat, m.lng);
+        if (d < minD) { minD = d; nearest = m; }
+      });
+      if (nearest) {
+        document.getElementById('nearestInfo').textContent =
+          `${nearest.name} · ${Math.round(minD)} м`;
+      }
+    }
+
+    // ============== СКАН ==============
+    function doScan() {
+      if (isCooling) return;
+      if (!playerPos) {
+        log('Нет позиции', 'danger');
+        return;
+      }
+
+      isCooling = true;
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true;
+      btn.classList.add('cooling');
+      document.getElementById('scanDot').className = 'status-dot offline';
+      document.getElementById('scanStatus').textContent = 'Скан: перезарядка';
+
+      const wave = document.getElementById('scanWave');
+      wave.classList.remove('active');
+      void wave.offsetWidth;
+      wave.classList.add('active');
+
+      const found = monsters.filter(m => {
+        const d = distanceMeters(playerPos.lat, playerPos.lng, m.lat, m.lng);
+        return d <= SCAN_RANGE_METERS;
+      });
+
+      visibilityUntil = Date.now() + SCAN_VISIBLE_MS;
+
+      if (found.length > 0) {
+        found.forEach(m => {
+          const d = distanceMeters(playerPos.lat, playerPos.lng, m.lat, m.lng);
+          const b = bearingDegrees(playerPos.lat, playerPos.lng, m.lat, m.lng);
+          log(`Обнаружен: «${m.name}» · ${Math.round(d)} м · ${Math.round(b)}°`, 'danger');
+        });
+      } else {
+        log(`Скан: в радиусе ${SCAN_RANGE_METERS} м пусто`, 'success');
+      }
+
+      updateAll();
+
+      setTimeout(() => {
+        updateAll(); // скроет монстров
+        log('Сигнал потерян', 'success');
+      }, SCAN_VISIBLE_MS);
+
+      setTimeout(() => {
+        isCooling = false;
+        btn.disabled = false;
+        btn.classList.remove('cooling');
+        const bar = btn.querySelector('.cooldown-bar');
+        bar.style.transition = 'none';
+        bar.style.width = '0%';
+        document.getElementById('scanDot').className = 'status-dot online';
+        document.getElementById('scanStatus').textContent = 'Скан: готов';
+      }, SCAN_COOLDOWN_MS);
+    }
+
+    document.getElementById('scanBtn').addEventListener('click', doScan);
+
+    // ============== АДМИНКА ==============
+    document.getElementById('adminUnlockBtn').addEventListener('click', () => {
+      const code = document.getElementById('adminCode').value.trim();
+      if (code === ADMIN_CODE) {
+        isAdmin = true;
+        document.getElementById('adminPanel').classList.add('open');
+        document.getElementById('adminCode').value = '';
+        log('Админ-панель открыта', 'success');
+        renderObjList();
+      } else {
+        log('Неверный код', 'danger');
+      }
+    });
+
+    document.getElementById('adminCode').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('adminUnlockBtn').click();
+    });
+
+    document.getElementById('adminCloseBtn').addEventListener('click', () => {
+      document.getElementById('adminPanel').classList.remove('open');
+    });
+
+    // Добавление объектов
+    document.querySelectorAll('[data-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!playerPos) {
+          log('Сначала получи позицию (GPS или стрелки)', 'danger');
+          return;
+        }
+        const type = btn.dataset.add;
+        const obj = {
+          id: uid(),
+          type,
+          name: type === 'spawner' ? 'Спавнер' : type === 'box' ? 'Коробка' : type === 'circle' ? 'Круг' : 'Картинка',
+          lat: playerPos.lat + (Math.random() - 0.5) * 0.0004,
+          lng: playerPos.lng + (Math.random() - 0.5) * 0.0004,
+          width: 20,
+          height: 20,
+          color: type === 'spawner' ? '#aa66ff' : '#7cffb2',
+          collision: false,
+          url: '',
+          frequency: 15,
+          monsters: ['Тень'],
+          visible: true
+        };
+        mapObjects.push(obj);
+        selectedObjId = obj.id;
+        renderObjList();
+        openEditor(obj);
+        updateAll();
+        log(`Добавлен: ${obj.name}`, 'info');
+      });
+    });
+
+    function renderObjList() {
+      const list = document.getElementById('objList');
+      list.innerHTML = '';
+      if (mapObjects.length === 0) {
+        list.innerHTML = '<div style="color:#555;font-size:0.75rem;padding:6px;">Нет объектов</div>';
+        return;
+      }
+      mapObjects.forEach(obj => {
+        const item = document.createElement('div');
+        item.className = 'obj-item' + (obj.id === selectedObjId ? ' selected' : '');
+        item.innerHTML = `
+          <span class="type-badge">${obj.type}</span>
+          <span class="obj-name">${obj.name || '—'}</span>
+          <span class="obj-coords">${obj.lat.toFixed(4)}, ${obj.lng.toFixed(4)}</span>
+        `;
+        item.addEventListener('click', () => {
+          selectedObjId = obj.id;
+          renderObjList();
+          openEditor(obj);
+        });
+        list.appendChild(item);
+      });
+    }
+
+    function openEditor(obj) {
+      document.getElementById('editSection').style.display = 'block';
+      document.getElementById('editTypeLabel').textContent = obj.type;
+      document.getElementById('fName').value = obj.name || '';
+      document.getElementById('fColor').value = obj.color || '#7cffb2';
+      document.getElementById('fLat').value = obj.lat;
+      document.getElementById('fLng').value = obj.lng;
+      document.getElementById('fWidth').value = obj.width || 20;
+      document.getElementById('fHeight').value = obj.height || 20;
+      document.getElementById('fCollision').checked = !!obj.collision;
+      document.getElementById('fUrl').value = obj.url || '';
+      document.getElementById('fFreq').value = obj.frequency || 15;
+      document.getElementById('fVisible').checked = obj.visible !== false;
+
+      // Поля в зависимости от типа
+      document.getElementById('fieldUrl').style.display = obj.type === 'image' ? 'block' : 'none';
+      document.getElementById('spawnerFields').style.display = obj.type === 'spawner' ? 'block' : 'none';
+      document.getElementById('fieldW').style.display = (obj.type === 'box' || obj.type === 'image') ? 'block' : 'none';
+      document.getElementById('fieldH').querySelector('label').textContent =
+        obj.type === 'circle' ? 'Радиус (м)' : 'Высота (м)';
+
+      // Чекбоксы монстров
+      document.querySelectorAll('#monsterChecks input').forEach(cb => {
+        cb.checked = (obj.monsters || []).includes(cb.value);
+      });
+    }
+
+    document.getElementById('btnApply').addEventListener('click', () => {
+      const obj = mapObjects.find(o => o.id === selectedObjId);
+      if (!obj) return;
+      obj.name = document.getElementById('fName').value || obj.type;
+      obj.color = document.getElementById('fColor').value;
+      obj.lat = parseFloat(document.getElementById('fLat').value) || obj.lat;
+      obj.lng = parseFloat(document.getElementById('fLng').value) || obj.lng;
+      obj.width = parseFloat(document.getElementById('fWidth').value) || 20;
+      obj.height = parseFloat(document.getElementById('fHeight').value) || 20;
+      obj.collision = document.getElementById('fCollision').checked;
+      obj.url = document.getElementById('fUrl').value;
+      obj.frequency = parseInt(document.getElementById('fFreq').value) || 15;
+      obj.visible = document.getElementById('fVisible').checked;
+      obj.monsters = [];
+      document.querySelectorAll('#monsterChecks input:checked').forEach(cb => {
+        obj.monsters.push(cb.value);
+      });
+      if (obj.monsters.length === 0 && obj.type === 'spawner') obj.monsters = ['Тень'];
+
+      renderObjList();
+      updateAll();
+      restartSpawners();
+      log(`Обновлён: ${obj.name}`, 'info');
+    });
+
+    document.getElementById('btnSetHere').addEventListener('click', () => {
+      if (!playerPos) return;
+      document.getElementById('fLat').value = playerPos.lat.toFixed(6);
+      document.getElementById('fLng').value = playerPos.lng.toFixed(6);
+    });
+
+    document.getElementById('btnDelete').addEventListener('click', () => {
+      if (!selectedObjId) return;
+      mapObjects = mapObjects.filter(o => o.id !== selectedObjId);
+      selectedObjId = null;
+      document.getElementById('editSection').style.display = 'none';
+      renderObjList();
+      updateAll();
+      restartSpawners();
+      log('Объект удалён', 'info');
+    });
+
+    document.getElementById('btnSaveMap').addEventListener('click', saveMap);
+    document.getElementById('btnReloadMap').addEventListener('click', () => {
+      log('Перезагрузка карты...', 'info');
+      // onSnapshot сам обновит
+      getDoc(mapDocRef).then(snap => {
+        if (snap.exists()) {
+          mapObjects = snap.data().objects || [];
+          renderObjList();
+          restartSpawners();
+          updateAll();
+          log('Карта перезагружена', 'success');
+        }
+      });
+    });
+    document.getElementById('btnClearMap').addEventListener('click', clearMap);
+
+    // ============== СТАРТ ==============
+    if (navigator.permissions) {
+      navigator.permissions.query({ name: 'geolocation' }).then(result => {
+        if (result.state === 'granted') initApp();
+      }).catch(() => {});
+    }
+  </script>
+</body>
+</html>
