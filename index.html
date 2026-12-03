@@ -294,7 +294,7 @@
     <div id="permissionBlock" class="permission-hint">
       Нажми, чтобы запустить детектор.<br>
       Телефон — GPS, ПК — стрелки.
-      <br><button onclick="window.startGame()">Запустить</button>
+      <br><button type="button" id="startBtn">Запустить</button>
     </div>
 
     <div class="panel active" id="panel-radar" style="display:none;">
@@ -454,7 +454,8 @@
     </div>
   </div>
 
-  <script type="module">
+  
+<script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
     import {
@@ -471,11 +472,16 @@
       measurementId: "G-BFYBPVYWN8"
     };
 
-    const fbApp = initializeApp(firebaseConfig);
-    try { getAnalytics(fbApp); } catch (_) {}
-    const db = getFirestore(fbApp);
-    const mapDocRef = doc(db, "maps", "current");
-    const bestiaryDocRef = doc(db, "bestiary", "all");
+    let db, mapDocRef, bestiaryDocRef;
+    try {
+      const fbApp = initializeApp(firebaseConfig);
+      try { getAnalytics(fbApp); } catch (_) {}
+      db = getFirestore(fbApp);
+      mapDocRef = doc(db, "maps", "current");
+      bestiaryDocRef = doc(db, "bestiary", "all");
+    } catch (e) {
+      console.error("Firebase init error", e);
+    }
 
     const SCAN_COOLDOWN = 1000;
     const SCAN_VISIBLE = 3000;
@@ -515,19 +521,18 @@
     let gpsBase = null;
     let virtualOffset = { lat: 0, lng: 0 };
     let isMobile = false;
-    let usingKeyboard = false;
     let keys = { up:0, down:0, left:0, right:0 };
     let isCooling = false;
     let visibilityUntil = 0;
     let isAdmin = false;
     let mapObjects = [];
     let selectedObjId = null;
-    let bestiary = [...DEFAULT_BESTIARY];
+    let bestiary = DEFAULT_BESTIARY.slice();
     let monsters = [];
     let spawnerTimers = {};
     let lastAtk = 0;
+    let gameStarted = false;
 
-    let profile = loadProfile();
     function loadProfile() {
       try {
         const raw = localStorage.getItem("md_profile");
@@ -535,6 +540,7 @@
       } catch (_) {}
       return { nick: "Игрок", skin: 0, points: 0, weapons: ["fist"], equipped: "fist" };
     }
+    let profile = loadProfile();
     function saveProfile() {
       localStorage.setItem("md_profile", JSON.stringify(profile));
       refreshHud();
@@ -555,13 +561,13 @@
       return (toDeg(Math.atan2(y, x)) + 360) % 360;
     }
     function uid() { return "x" + Math.random().toString(36).slice(2, 9); }
-    function log(msg, type="") {
+    function log(msg, type) {
       const el = document.getElementById("log");
       if (!el) return;
       const e = document.createElement("div");
-      e.className = "log-entry " + type;
+      e.className = "log-entry " + (type || "");
       const t = new Date().toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
-      e.textContent = `[${t}] ${msg}`;
+      e.textContent = "[" + t + "] " + msg;
       el.prepend(e);
       while (el.children.length > 35) el.lastChild.remove();
     }
@@ -586,11 +592,14 @@
       });
     });
 
-    window.startGame = function() {
+    function startGame() {
+      if (gameStarted) return;
+      gameStarted = true;
       document.getElementById("permissionBlock").style.display = "none";
       document.getElementById("tabs").style.display = "flex";
-      document.getElementById("panel-radar").style.display = "flex";
-      document.getElementById("panel-radar").classList.add("active");
+      const radar = document.getElementById("panel-radar");
+      radar.style.display = "flex";
+      radar.classList.add("active");
       detectDevice();
       refreshHud();
       const hint = document.getElementById("controlsHint");
@@ -601,23 +610,30 @@
         hint.innerHTML = "ПК: <kbd>↑↓←→</kbd> · <kbd>Пробел</kbd> атака · Скан 3 сек";
         startKeyboardMode();
       }
-      subscribeMap();
-      subscribeBestiary();
+      if (mapDocRef) subscribeMap();
+      if (bestiaryDocRef) subscribeBestiary();
       setInterval(tickAI, 400);
       setupShake();
-    };
+      log("Игра запущена", "success");
+    }
+    window.startGame = startGame;
+
+    // bind start button when DOM ready
+    const startBtn = document.getElementById("startBtn");
+    if (startBtn) startBtn.addEventListener("click", startGame);
 
     function refreshHud() {
-      document.getElementById("hudNick").textContent = profile.nick;
+      const nick = profile.nick || "Игрок";
+      document.getElementById("hudNick").textContent = nick;
       document.getElementById("hudPoints").textContent = profile.points + " ⬡";
       document.getElementById("shopPoints").textContent = profile.points + " ⬡";
       document.getElementById("wepPoints").textContent = profile.points + " ⬡";
-      document.getElementById("playerNickLabel").textContent = profile.nick;
+      document.getElementById("playerNickLabel").textContent = nick;
       document.getElementById("playerSkinEl").textContent = SKINS[profile.skin] || "👤";
       const w = WEAPONS.find(x => x.id === profile.equipped);
       document.getElementById("hudWeapon").textContent = w ? w.name : "—";
       const ni = document.getElementById("nickInput");
-      if (ni) ni.value = profile.nick;
+      if (ni) ni.value = nick;
     }
 
     function startGps() {
@@ -629,7 +645,7 @@
     }
 
     function onGps(pos) {
-      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      const lat = pos.coords.latitude, lng = pos.coords.longitude, accuracy = pos.coords.accuracy;
       if (!gpsBase) {
         gpsBase = { lat, lng };
         playerPos = { lat, lng };
@@ -662,7 +678,6 @@
 
     function startKeyboardMode() {
       playerPos = { lat: 55.7558, lng: 37.6173 };
-      usingKeyboard = true;
       ensureDefaultMonster();
       document.getElementById("gpsDot").className = "status-dot online";
       document.getElementById("gpsStatus").textContent = "ПК: стрелки";
@@ -682,7 +697,6 @@
 
     function movePlayer(dLat, dLng) {
       if (!playerPos || isMobile) return;
-      usingKeyboard = true;
       playerPos.lat += dLat;
       playerPos.lng += dLng;
       document.getElementById("playerCoords").textContent = playerPos.lat.toFixed(5) + ", " + playerPos.lng.toFixed(5);
@@ -775,10 +789,10 @@
         if (snap.exists() && Array.isArray(snap.data().list) && snap.data().list.length) {
           bestiary = snap.data().list;
         } else {
-          bestiary = [...DEFAULT_BESTIARY];
+          bestiary = DEFAULT_BESTIARY.slice();
         }
         renderBestiary();
-      }, () => { bestiary = [...DEFAULT_BESTIARY]; });
+      }, () => { bestiary = DEFAULT_BESTIARY.slice(); });
     }
 
     async function saveBestiary() {
@@ -884,6 +898,7 @@
 
     function renderMapObjs() {
       const ov = document.getElementById("radarOverlay");
+      if (!ov) return;
       ov.querySelectorAll(".map-obj").forEach(e => e.remove());
       if (!playerPos) return;
       mapObjects.forEach(obj => {
@@ -925,6 +940,7 @@
 
     function renderMonsters() {
       const ov = document.getElementById("radarOverlay");
+      if (!ov) return;
       ov.querySelectorAll(".monster-blip,.monster-label,.hp-bar").forEach(e => e.remove());
       if (!playerPos) return;
       const vis = Date.now() < visibilityUntil;
@@ -1044,11 +1060,23 @@
       SKINS.forEach((s, i) => {
         const card = document.createElement("div");
         card.className = "card" + (profile.skin === i ? " equipped" : "");
-        card.innerHTML = "<div class=\\"icon\\">" + s + "</div><div class=\\"title\\">Скин " + (i+1) + "</div><div class=\\"meta\\">" + (profile.skin === i ? "надет" : "выбрать") + "</div>";
+        const icon = document.createElement("div");
+        icon.className = "icon";
+        icon.textContent = s;
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = "Скин " + (i + 1);
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = profile.skin === i ? "надет" : "выбрать";
+        card.appendChild(icon);
+        card.appendChild(title);
+        card.appendChild(meta);
         card.onclick = () => { profile.skin = i; saveProfile(); renderShop(); log("Скин изменён", "info"); };
         grid.appendChild(card);
       });
     }
+
     document.getElementById("btnSaveNick").addEventListener("click", () => {
       const n = document.getElementById("nickInput").value.trim().slice(0, 16);
       if (!n) return;
@@ -1066,7 +1094,26 @@
         const eq = profile.equipped === w.id;
         const card = document.createElement("div");
         card.className = "card" + (owned ? " owned" : "") + (eq ? " equipped" : "");
-        card.innerHTML = "<div class=\\"icon\\">" + w.icon + "</div><div class=\\"title\\">" + w.name + "</div><div class=\\"meta\\">Урон " + w.dmg + " · " + w.range + "м</div><div class=\\"meta\\">" + w.desc + "</div><div class=\\"price\\">" + (owned ? (eq ? "экипировано" : "надеть") : w.price + " ⬡") + "</div>";
+        const icon = document.createElement("div");
+        icon.className = "icon";
+        icon.textContent = w.icon;
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = w.name;
+        const meta1 = document.createElement("div");
+        meta1.className = "meta";
+        meta1.textContent = "Урон " + w.dmg + " · " + w.range + "м";
+        const meta2 = document.createElement("div");
+        meta2.className = "meta";
+        meta2.textContent = w.desc;
+        const price = document.createElement("div");
+        price.className = "price";
+        price.textContent = owned ? (eq ? "экипировано" : "надеть") : (w.price + " ⬡");
+        card.appendChild(icon);
+        card.appendChild(title);
+        card.appendChild(meta1);
+        card.appendChild(meta2);
+        card.appendChild(price);
         card.onclick = () => {
           if (!owned) {
             if (profile.points < w.price) { log("Не хватает очков", "danger"); return; }
@@ -1093,8 +1140,29 @@
       bestiary.forEach(b => {
         const card = document.createElement("div");
         card.className = "card";
-        const ic = b.icon ? "<img src=\\"" + b.icon + "\\" onerror=\\"this.parentNode.textContent='👾'\\">" : "👾";
-        card.innerHTML = "<div class=\\"icon\\">" + ic + "</div><div class=\\"title\\">" + b.name + "</div><div class=\\"meta\\">ИИ " + b.ai + " · " + b.weapon + "</div><div class=\\"price\\">+" + b.points + " ⬡ · HP " + b.hp + "</div>";
+        const icon = document.createElement("div");
+        icon.className = "icon";
+        if (b.icon) {
+          const img = document.createElement("img");
+          img.src = b.icon;
+          img.onerror = () => { icon.textContent = "👾"; };
+          icon.appendChild(img);
+        } else {
+          icon.textContent = "👾";
+        }
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = b.name;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = "ИИ " + b.ai + " · " + b.weapon;
+        const price = document.createElement("div");
+        price.className = "price";
+        price.textContent = "+" + b.points + " ⬡ · HP " + b.hp;
+        card.appendChild(icon);
+        card.appendChild(title);
+        card.appendChild(meta);
+        card.appendChild(price);
         card.onclick = () => showBestiaryDetail(b);
         grid.appendChild(card);
       });
@@ -1103,14 +1171,36 @@
     function showBestiaryDetail(b) {
       const el = document.getElementById("bestiaryDetail");
       el.classList.add("open");
-      el.innerHTML = "<b style=\\"color:#7cffb2\\">" + b.name + "</b><br>" + (b.desc || "—") + "<br><br>ИИ: " + b.ai + " · Оружие: " + b.weapon + " · Размер: " + b.size + "<br>HP: " + b.hp + " · Урон: " + b.dmg + " · Атака раз в " + b.rate + "с<br>Награда: <span style=\\"color:#ffd700\\">" + b.points + " ⬡</span>" + (b.custom ? "<br><button class=\\"btn small danger\\" style=\\"margin-top:6px\\" id=\\"btnDelCustom\\">Удалить с сервера</button>" : "");
-      const del = document.getElementById("btnDelCustom");
-      if (del) del.onclick = async () => {
-        bestiary = bestiary.filter(x => x.id !== b.id);
-        await saveBestiary();
-        el.classList.remove("open");
-        renderBestiary();
-      };
+      el.innerHTML = "";
+      const title = document.createElement("b");
+      title.style.color = "#7cffb2";
+      title.textContent = b.name;
+      el.appendChild(title);
+      el.appendChild(document.createElement("br"));
+      el.appendChild(document.createTextNode(b.desc || "—"));
+      el.appendChild(document.createElement("br"));
+      el.appendChild(document.createElement("br"));
+      el.appendChild(document.createTextNode("ИИ: " + b.ai + " · Оружие: " + b.weapon + " · Размер: " + b.size));
+      el.appendChild(document.createElement("br"));
+      el.appendChild(document.createTextNode("HP: " + b.hp + " · Урон: " + b.dmg + " · Атака раз в " + b.rate + "с"));
+      el.appendChild(document.createElement("br"));
+      const reward = document.createElement("span");
+      reward.innerHTML = 'Награда: <span style="color:#ffd700">' + b.points + " ⬡</span>";
+      el.appendChild(reward);
+      if (b.custom) {
+        el.appendChild(document.createElement("br"));
+        const del = document.createElement("button");
+        del.className = "btn small danger";
+        del.style.marginTop = "6px";
+        del.textContent = "Удалить с сервера";
+        del.onclick = async () => {
+          bestiary = bestiary.filter(x => x.id !== b.id);
+          await saveBestiary();
+          el.classList.remove("open");
+          renderBestiary();
+        };
+        el.appendChild(del);
+      }
     }
 
     document.getElementById("btnCreateMonster").addEventListener("click", async () => {
@@ -1175,7 +1265,15 @@
       mapObjects.forEach(o => {
         const item = document.createElement("div");
         item.className = "obj-item" + (o.id === selectedObjId ? " selected" : "");
-        item.innerHTML = "<span class=\\"type-badge\\">" + o.type + "</span><span style=\\"flex:1;color:#ccc\\">" + o.lat.toFixed(4) + ", " + o.lng.toFixed(4) + "</span>";
+        const badge = document.createElement("span");
+        badge.className = "type-badge";
+        badge.textContent = o.type;
+        const coords = document.createElement("span");
+        coords.style.flex = "1";
+        coords.style.color = "#ccc";
+        coords.textContent = o.lat.toFixed(4) + ", " + o.lng.toFixed(4);
+        item.appendChild(badge);
+        item.appendChild(coords);
         item.onclick = () => { selectedObjId = o.id; renderObjList(); openEditor(o); updateAll(); };
         list.appendChild(item);
       });
@@ -1208,7 +1306,18 @@
         const cur = chances.find(c => c.id === b.id);
         const row = document.createElement("div");
         row.className = "chance-row";
-        row.innerHTML = "<span style=\\"flex:1\\">" + b.name + "</span><input type=\\"number\\" min=\\"0\\" max=\\"100\\" value=\\"" + (cur ? cur.chance : 0) + "\\" data-mid=\\"" + b.id + "\\"> %";
+        const name = document.createElement("span");
+        name.style.flex = "1";
+        name.textContent = b.name;
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.min = "0";
+        inp.max = "100";
+        inp.value = cur ? cur.chance : 0;
+        inp.dataset.mid = b.id;
+        row.appendChild(name);
+        row.appendChild(inp);
+        row.appendChild(document.createTextNode(" %"));
         box.appendChild(row);
       });
     }
@@ -1275,16 +1384,28 @@
     document.getElementById("btnShrink").onclick = () => resizeSelected(-2);
 
     document.getElementById("btnSaveMap").onclick = saveMap;
-    document.getElementById("btnReloadMap").onclick = () => getDoc(mapDocRef).then(s => {
-      if (s.exists()) { mapObjects = s.data().objects || []; renderObjList(); restartSpawners(); updateAll(); log("Карта загружена", "success"); }
-    });
+    document.getElementById("btnReloadMap").onclick = () => {
+      if (!mapDocRef) return;
+      getDoc(mapDocRef).then(s => {
+        if (s.exists()) {
+          mapObjects = s.data().objects || [];
+          renderObjList();
+          restartSpawners();
+          updateAll();
+          log("Карта загружена", "success");
+        }
+      });
+    };
     document.getElementById("btnClearMap").onclick = clearMap;
 
     if (navigator.permissions) {
       navigator.permissions.query({ name: "geolocation" }).then(r => {
-        if (r.state === "granted") window.startGame();
+        if (r.state === "granted") startGame();
       }).catch(() => {});
     }
+
+    console.log("Monster Detector script loaded OK");
   </script>
+
 </body>
 </html>
