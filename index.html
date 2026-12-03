@@ -1,1411 +1,1549 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Детектор Монстров</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #0a0a12; color: #e0e0e0;
-      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-      overflow-x: hidden;
-    }
-    header {
-      width: 100%; padding: 10px 12px;
-      background: linear-gradient(180deg, #12121f, #0a0a12);
-      border-bottom: 1px solid #1e1e2e; text-align: center;
-    }
-    header h1 {
-      font-size: 1.15rem; color: #7cffb2; letter-spacing: 1px;
-      text-shadow: 0 0 10px rgba(124,255,178,.35);
-    }
-    .subtitle { font-size: .65rem; color: #555; margin-top: 2px; }
-    .status-bar {
-      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
-      margin-top: 6px; font-size: .7rem;
-    }
-    .status-item { display: flex; align-items: center; gap: 4px; }
-    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #444; }
-    .status-dot.online { background: #7cffb2; box-shadow: 0 0 6px #7cffb2; }
-    .status-dot.offline { background: #ff5c5c; }
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 
-    .tabs {
-      display: flex; width: 100%; max-width: 520px;
-      border-bottom: 1px solid #1e1e2e; background: #0d0d16;
-    }
-    .tab {
-      flex: 1; padding: 10px 4px; text-align: center; font-size: .7rem;
-      color: #666; cursor: pointer; border: none; background: none;
-      border-bottom: 2px solid transparent;
-    }
-    .tab.active { color: #7cffb2; border-bottom-color: #7cffb2; }
-    .tab:hover { color: #aaa; }
+<title>Компас Монстров AR</title>
 
-    .main {
-      flex: 1; width: 100%; max-width: 520px; padding: 10px;
-      display: flex; flex-direction: column; align-items: center;
-    }
-    .panel { display: none; width: 100%; }
-    .panel.active { display: flex; flex-direction: column; align-items: center; }
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
 
-    .radar-container { position: relative; width: 280px; height: 280px; margin: 8px 0; }
-    #radarBg {
-      width: 100%; height: 100%; border-radius: 50%;
-      background: radial-gradient(circle at center, #0d1a14, #0a0a12 70%);
-      border: 2px solid #1a3a2a;
-      box-shadow: 0 0 24px rgba(124,255,178,.1), inset 0 0 30px rgba(0,0,0,.5);
-    }
-    .radar-overlay {
-      position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none;
-    }
-    .ring {
-      position: absolute; border: 1px solid rgba(124,255,178,.12); border-radius: 50%;
-      top: 50%; left: 50%; transform: translate(-50%,-50%);
-    }
-    .ring-1 { width: 25%; height: 25%; }
-    .ring-2 { width: 50%; height: 50%; }
-    .ring-3 { width: 75%; height: 75%; }
-    .ring-4 { width: 100%; height: 100%; border-color: rgba(124,255,178,.22); }
-    .cross-h, .cross-v { position: absolute; background: rgba(124,255,178,.08); }
-    .cross-h { width: 100%; height: 1px; top: 50%; }
-    .cross-v { width: 1px; height: 100%; left: 50%; }
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #080d12;
+    color: white;
+    font-family: Arial, sans-serif;
+    overscroll-behavior: none;
+}
 
-    .player-dot {
-      position: absolute; top: 50%; left: 50%;
-      transform: translate(-50%,-50%); z-index: 30;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .player-dot .skin {
-      width: 18px; height: 18px; border-radius: 50%;
-      box-shadow: 0 0 10px currentColor; font-size: 12px;
-      display: flex; align-items: center; justify-content: center;
-      background: #1a3a2a; border: 2px solid #7cffb2; color: #7cffb2;
-    }
-    .player-dot .nick {
-      position: absolute; top: -16px; font-size: .55rem; color: #7cffb2;
-      white-space: nowrap; text-shadow: 0 0 4px #000;
+#game {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #101820;
+    isolation: isolate;
+}
+
+/* Камера располагается под всеми игровыми элементами */
+#camera {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+    background: #101820;
+}
+
+#cameraShade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to bottom,
+        #0008,
+        transparent 30%,
+        transparent 65%,
+        #0008
+    );
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* Игровой мир */
+#world {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.monster {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    will-change: left, top;
+    text-shadow: 0 2px 8px black;
+}
+
+.monsterEmoji {
+    line-height: 1;
+    filter: drop-shadow(0 0 10px #000b);
+}
+
+.hpBox {
+    width: 65px;
+    height: 7px;
+    background: #451b24;
+    border: 1px solid #fff8;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 5px;
+}
+
+.hpBar {
+    width: 100%;
+    height: 100%;
+    background: #45ed78;
+}
+
+.monsterName {
+    font-size: 11px;
+    margin-top: 5px;
+    text-shadow: 0 2px 5px black;
+}
+
+/* Прицел */
+#crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    border: 2px solid #ffffffaa;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    pointer-events: none;
+}
+
+#crosshair::after {
+    content: "";
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: white;
+    border-radius: 50%;
+    top: 8px;
+    left: 8px;
+}
+
+/* Призрачный монстр */
+#ghost {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 100px;
+    opacity: .48;
+    filter: drop-shadow(0 0 18px #00eaff);
+    z-index: 5;
+    pointer-events: none;
+    display: none;
+}
+
+#ghostText {
+    position: absolute;
+    top: calc(50% + 65px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 12px;
+    background: #000a;
+    padding: 7px 10px;
+    border-radius: 8px;
+}
+
+/* Верхний интерфейс */
+#top {
+    position: absolute;
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.panel {
+    background: #101923d9;
+    border: 1px solid #ffffff25;
+    border-radius: 12px;
+    padding: 9px 11px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+#heading {
+    font-size: 22px;
+    color: #68eaff;
+    font-weight: bold;
+    text-align: center;
+}
+
+#compass {
+    min-width: 72px;
+    text-align: center;
+}
+
+/* Нижняя панель */
+#bottom {
+    position: absolute;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#message {
+    text-align: center;
+    padding: 9px;
+    background: #101923df;
+    border: 1px solid #ffffff20;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+}
+
+button {
+    min-height: 46px;
+    padding: 9px 5px;
+    border-radius: 12px;
+    border: 1px solid #ffffff35;
+    background: #172c40ed;
+    color: white;
+    font-weight: bold;
+    font-size: 13px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+button:active {
+    background: #3d607e;
+    transform: scale(.96);
+}
+
+#startButton {
+    background: #147c4c;
+}
+
+#placeButton {
+    background: #087b9e;
+}
+
+#attackButton {
+    background: #a42c3e;
+}
+
+/* Мобильный блок поворота камеры */
+#touchControls {
+    position: absolute;
+    right: 12px;
+    bottom: 170px;
+    z-index: 9;
+    display: grid;
+    grid-template-columns: repeat(3, 43px);
+    grid-template-rows: repeat(2, 43px);
+    gap: 4px;
+}
+
+#touchControls button {
+    min-height: 43px;
+    padding: 0;
+    background: #101923c9;
+    font-size: 19px;
+}
+
+#touchControls .empty {
+    visibility: hidden;
+}
+
+/* Переключение камеры */
+#cameraButton {
+    position: absolute;
+    right: 12px;
+    top: 125px;
+    z-index: 12;
+    width: 45px;
+    height: 45px;
+    min-height: 45px;
+    border-radius: 50%;
+    background: #101923dd;
+    font-size: 20px;
+}
+
+/* Отладка */
+#debug {
+    position: absolute;
+    left: 10px;
+    top: 125px;
+    z-index: 15;
+    width: 155px;
+    padding: 9px;
+    border-radius: 12px;
+    background: #101923e8;
+    border: 1px solid #ffffff30;
+    font-size: 11px;
+}
+
+#debug button {
+    min-height: 32px;
+    font-size: 11px;
+}
+
+.debugRow {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+#debugToggle {
+    width: 100%;
+    margin-top: 6px;
+}
+
+.hidden {
+    display: none !important;
+}
+
+#flash {
+    position: absolute;
+    inset: 0;
+    background: #ff334433;
+    z-index: 8;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+@media (min-width: 700px) {
+    #bottom {
+        max-width: 600px;
+        left: 50%;
+        transform: translateX(-50%);
     }
 
-    .map-obj { position: absolute; transform: translate(-50%,-50%); z-index: 5; }
-    .map-obj.box { border: 2px solid; background: rgba(255,255,255,.06); }
-    .map-obj.circle { border: 2px solid; border-radius: 50%; background: rgba(255,255,255,.06); }
-    .map-obj.image { object-fit: cover; border: 1px solid rgba(255,255,255,.25); }
-    .map-obj.spawner {
-      width: 14px; height: 14px; border: 2px solid; border-radius: 3px;
-      background: rgba(0,0,0,.4); font-size: 8px;
-      display: flex; align-items: center; justify-content: center;
+    #touchControls {
+        right: 25px;
+        bottom: 180px;
     }
-    .map-obj.selected-edit { outline: 2px dashed #fff; outline-offset: 2px; }
-
-    .monster-blip {
-      position: absolute; border-radius: 50%; transform: translate(-50%,-50%);
-      z-index: 15; opacity: 0; transition: opacity .2s;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 10px; overflow: hidden;
-    }
-    .monster-blip.visible { opacity: 1; }
-    .monster-blip img { width: 100%; height: 100%; object-fit: cover; }
-    .monster-label {
-      position: absolute; font-size: .55rem; transform: translate(-50%,-130%);
-      white-space: nowrap; opacity: 0; text-shadow: 0 0 4px #000; pointer-events: none;
-    }
-    .monster-label.visible { opacity: 1; }
-    .hp-bar {
-      position: absolute; height: 3px; background: #333; border-radius: 1px;
-      transform: translate(-50%, 8px); overflow: hidden;
-    }
-    .hp-bar .fill { height: 100%; background: #ff5c5c; }
-
-    .scan-wave {
-      position: absolute; top: 50%; left: 50%; width: 0; height: 0;
-      border: 2px solid rgba(124,255,178,.5); border-radius: 50%;
-      transform: translate(-50%,-50%); opacity: 0; pointer-events: none;
-    }
-    .scan-wave.active { animation: scanExp .7s ease-out forwards; }
-    @keyframes scanExp {
-      0% { width: 0; height: 0; opacity: .8; }
-      100% { width: 100%; height: 100%; opacity: 0; }
-    }
-
-    .controls { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-    #scanBtn, #atkBtn {
-      position: relative; width: 130px; height: 42px; border: none; border-radius: 10px;
-      font-weight: 600; letter-spacing: 1px; cursor: pointer; font-size: .85rem;
-      overflow: hidden;
-    }
-    #scanBtn {
-      background: linear-gradient(145deg, #1a3a2a, #0f2a1c); color: #7cffb2;
-      box-shadow: 0 3px 10px rgba(0,0,0,.35);
-    }
-    #scanBtn:disabled { opacity: .45; cursor: not-allowed; }
-    #scanBtn .bar {
-      position: absolute; bottom: 0; left: 0; height: 3px; background: #7cffb2; width: 0;
-    }
-    #scanBtn.cooling .bar { transition: width 1s linear; width: 100%; }
-    #atkBtn {
-      background: linear-gradient(145deg, #3a1a1a, #2a0f0f); color: #ff8a8a;
-      box-shadow: 0 3px 10px rgba(0,0,0,.35); margin-top: 4px;
-    }
-    .hint { font-size: .65rem; color: #555; text-align: center; line-height: 1.3; }
-    .hint kbd {
-      display: inline-block; padding: 1px 4px; background: #1a1a28;
-      border: 1px solid #2a2a3a; border-radius: 3px; color: #7cffb2; font-size: .6rem;
-    }
-
-    .info-panel {
-      width: 100%; background: #12121f; border: 1px solid #1e1e2e;
-      border-radius: 8px; padding: 10px 12px; margin-top: 8px; font-size: .75rem;
-    }
-    .info-panel h3 { font-size: .8rem; color: #7cffb2; margin-bottom: 4px; }
-    .info-row {
-      display: flex; justify-content: space-between; padding: 2px 0;
-      border-bottom: 1px solid #1a1a28;
-    }
-    .info-row:last-child { border-bottom: none; }
-    .info-label { color: #666; }
-    .info-value { color: #ccc; font-family: monospace; font-size: .7rem; }
-
-    .log {
-      width: 100%; max-height: 80px; overflow-y: auto; margin-top: 8px;
-      background: #0d0d16; border: 1px solid #1e1e2e; border-radius: 6px;
-      padding: 6px; font-size: .65rem; font-family: monospace; color: #7a9a8a;
-    }
-    .log-entry { margin-bottom: 2px; }
-    .log-entry.danger { color: #ff8a8a; }
-    .log-entry.success { color: #7cffb2; }
-    .log-entry.info { color: #8ab4ff; }
-    .log-entry.gold { color: #ffd700; }
-
-    .permission-hint {
-      text-align: center; padding: 24px; color: #888; font-size: .9rem; line-height: 1.5;
-    }
-    .permission-hint button {
-      margin-top: 12px; padding: 10px 20px; background: #1a3a2a;
-      border: 1px solid #2a5a3a; color: #7cffb2; border-radius: 8px; cursor: pointer;
-    }
-
-    .section-title {
-      width: 100%; font-size: .85rem; color: #7cffb2; margin: 8px 0 6px;
-      display: flex; justify-content: space-between; align-items: center;
-    }
-    .card-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      gap: 8px; width: 100%;
-    }
-    .card {
-      background: #12121f; border: 1px solid #1e1e2e; border-radius: 8px;
-      padding: 10px; font-size: .75rem; cursor: pointer; transition: border .15s;
-    }
-    .card:hover, .card.selected { border-color: #3a6a4a; }
-    .card .icon {
-      width: 40px; height: 40px; border-radius: 50%; margin: 0 auto 6px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 22px; background: #1a1a28;
-    }
-    .card .icon img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-    .card .title { text-align: center; color: #ddd; font-weight: 600; margin-bottom: 2px; }
-    .card .meta { text-align: center; color: #666; font-size: .65rem; }
-    .card .price { text-align: center; color: #ffd700; margin-top: 4px; font-size: .7rem; }
-    .card.owned { border-color: #2a4a3a; }
-    .card.equipped { border-color: #7cffb2; box-shadow: 0 0 8px rgba(124,255,178,.2); }
-
-    .btn {
-      padding: 7px 12px; border-radius: 6px; border: 1px solid #2a4a3a;
-      background: #15251c; color: #7cffb2; font-size: .75rem; cursor: pointer;
-    }
-    .btn:hover { background: #1a3a2a; }
-    .btn.danger { border-color: #5a2a2a; background: #251515; color: #ff8a8a; }
-    .btn.primary { background: #1a3a2a; border-color: #3a6a4a; }
-    .btn.small { padding: 4px 8px; font-size: .7rem; }
-    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-
-    input, select, textarea {
-      padding: 7px 8px; background: #12121f; border: 1px solid #2a2a3a;
-      border-radius: 5px; color: #ddd; font-size: .8rem; width: 100%;
-    }
-    input[type="color"] { height: 32px; padding: 2px; cursor: pointer; }
-    input[type="checkbox"] { width: 16px; height: 16px; }
-    label { font-size: .7rem; color: #777; }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
-    .form-field { display: flex; flex-direction: column; gap: 3px; }
-    .form-field.full { grid-column: 1 / -1; }
-
-    .player-bar {
-      width: 100%; display: flex; align-items: center; gap: 10px;
-      background: #12121f; border: 1px solid #1e1e2e; border-radius: 8px;
-      padding: 8px 10px; margin-bottom: 8px; font-size: .75rem;
-    }
-    .player-bar .pts { color: #ffd700; margin-left: auto; font-weight: 600; }
-
-    .admin-gate { width: 100%; display: flex; gap: 6px; margin-top: 8px; }
-    .admin-gate input { flex: 1; }
-    .admin-panel {
-      display: none; width: 100%; margin-top: 8px; background: #0f0f1a;
-      border: 1px solid #2a3a2a; border-radius: 8px; padding: 10px;
-      max-height: 65vh; overflow-y: auto;
-    }
-    .admin-panel.open { display: block; }
-    .obj-list { max-height: 140px; overflow-y: auto; margin-bottom: 6px; }
-    .obj-item {
-      display: flex; align-items: center; gap: 6px; padding: 5px 7px;
-      background: #12121f; border: 1px solid #1e1e2e; border-radius: 5px;
-      margin-bottom: 3px; font-size: .7rem; cursor: pointer;
-    }
-    .obj-item.selected, .obj-item:hover { border-color: #3a6a4a; background: #15251c; }
-    .type-badge {
-      padding: 1px 5px; border-radius: 3px; font-size: .6rem;
-      background: #1a2a1a; color: #7cffb2;
-    }
-    .chance-row {
-      display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: .7rem;
-    }
-    .chance-row input[type="number"] { width: 60px; }
-    .editor-help { font-size: .65rem; color: #555; margin-top: 6px; line-height: 1.4; }
-    .bestiary-detail {
-      width: 100%; background: #12121f; border: 1px solid #1e1e2e;
-      border-radius: 8px; padding: 12px; margin-top: 8px; font-size: .75rem;
-      display: none;
-    }
-    .bestiary-detail.open { display: block; }
-  </style>
+}
+</style>
 </head>
+
 <body>
-  <header>
-    <h1>☢ ДЕТЕКТОР МОНСТРОВ</h1>
-    <div class="subtitle">Радар · Бой · Карты · v0.5</div>
-    <div class="status-bar">
-      <div class="status-item"><div class="status-dot" id="gpsDot"></div><span id="gpsStatus">GPS: —</span></div>
-      <div class="status-item"><div class="status-dot online" id="scanDot"></div><span id="scanStatus">Скан</span></div>
-      <div class="status-item"><div class="status-dot" id="mapDot"></div><span id="mapStatus">Карта</span></div>
-    </div>
-  </header>
 
-  <div class="tabs" id="tabs" style="display:none;">
-    <button class="tab active" data-tab="radar">Радар</button>
-    <button class="tab" data-tab="bestiary">Бестиарий</button>
-    <button class="tab" data-tab="shop">Магазин</button>
-    <button class="tab" data-tab="weapons">Оружие</button>
-    <button class="tab" data-tab="admin">Админ</button>
-  </div>
+<div id="game">
 
-  <div class="main">
-    <div id="permissionBlock" class="permission-hint">
-      Нажми, чтобы запустить детектор.<br>
-      Телефон — GPS, ПК — стрелки.
-      <br><button type="button" id="startBtn">Запустить</button>
+    <video id="camera"
+        autoplay
+        muted
+        playsinline>
+    </video>
+
+    <div id="cameraShade"></div>
+
+    <div id="world"></div>
+
+    <div id="crosshair"></div>
+
+    <div id="ghost">
+        <span id="ghostEmoji">👾</span>
+        <div id="ghostText">РАЗМЕЩЕНИЕ</div>
     </div>
 
-    <div class="panel active" id="panel-radar" style="display:none;">
-      <div class="player-bar">
-        <span id="hudNick">Игрок</span>
-        <span class="pts" id="hudPoints">0 ⬡</span>
-      </div>
-      <div class="radar-container">
-        <div id="radarBg"></div>
-        <div class="radar-overlay" id="radarOverlay">
-          <div class="ring ring-1"></div>
-          <div class="ring ring-2"></div>
-          <div class="ring ring-3"></div>
-          <div class="ring ring-4"></div>
-          <div class="cross-h"></div>
-          <div class="cross-v"></div>
-          <div class="player-dot" id="playerDot">
-            <div class="nick" id="playerNickLabel"></div>
-            <div class="skin" id="playerSkinEl">👤</div>
-          </div>
-          <div class="scan-wave" id="scanWave"></div>
+    <div id="flash"></div>
+
+    <div id="top">
+
+        <div class="panel">
+            <b>КОМПАС МОНСТРОВ AR</b><br>
+            GPS: <span id="gpsStatus">Ожидание</span><br>
+            Камера: <span id="cameraStatus">Выключена</span><br>
+            Монстры: <span id="count">0</span><br>
+            <span id="coordinates">0, 0</span>
         </div>
-      </div>
-      <div class="controls">
-        <button id="scanBtn">СКАН<div class="bar"></div></button>
-        <button id="atkBtn">АТАКА</button>
-        <div class="hint" id="controlsHint">Монстры видны 3 сек · Атака: тряска / Пробел</div>
-      </div>
-      <div class="info-panel">
-        <h3>Радар</h3>
-        <div class="info-row"><span class="info-label">Координаты</span><span class="info-value" id="playerCoords">—</span></div>
-        <div class="info-row"><span class="info-label">Объектов</span><span class="info-value" id="objCount">0</span></div>
-        <div class="info-row"><span class="info-label">Монстров</span><span class="info-value" id="monsterCount">0</span></div>
-        <div class="info-row"><span class="info-label">Оружие</span><span class="info-value" id="hudWeapon">Кулак</span></div>
-        <div class="info-row"><span class="info-label">Ближайший</span><span class="info-value" id="nearestInfo">—</span></div>
-      </div>
-      <div class="log" id="log"></div>
+
+        <div class="panel" id="compass">
+            <div>КОМПАС</div>
+            <div id="heading">0°</div>
+            <div id="direction">С</div>
+        </div>
+
     </div>
 
-    <div class="panel" id="panel-bestiary">
-      <div class="section-title">Бестиарий <span style="color:#666;font-size:.7rem" id="bestiaryCount"></span></div>
-      <div class="card-grid" id="bestiaryGrid"></div>
-      <div class="bestiary-detail" id="bestiaryDetail"></div>
-      <div class="section-title" style="margin-top:14px;">Создать монстра</div>
-      <div class="form-grid" id="createMonsterForm">
-        <div class="form-field"><label>Имя</label><input id="cmName" placeholder="Новый монстр"></div>
-        <div class="form-field"><label>Иконка (URL)</label><input id="cmIcon" placeholder="https://..."></div>
-        <div class="form-field"><label>Размер (px)</label><input type="number" id="cmSize" value="14" min="8" max="40"></div>
-        <div class="form-field"><label>Оружие</label>
-          <select id="cmWeapon"><option value="меч">Меч</option><option value="лук">Лук</option><option value="магия">Магия</option></select>
-        </div>
-        <div class="form-field"><label>ИИ (1–3)</label>
-          <select id="cmAI"><option value="1">1 — бродит</option><option value="2">2 — преследует</option><option value="3">3 — атакует</option></select>
-        </div>
-        <div class="form-field"><label>Очки за убийство</label><input type="number" id="cmPoints" value="10" min="1"></div>
-        <div class="form-field"><label>Здоровье</label><input type="number" id="cmHp" value="30" min="1"></div>
-        <div class="form-field"><label>Урон</label><input type="number" id="cmDmg" value="5" min="1"></div>
-        <div class="form-field"><label>Частота атаки (сек)</label><input type="number" id="cmRate" value="2" min="0.5" step="0.5"></div>
-        <div class="form-field full"><label>Описание</label><textarea id="cmDesc" rows="2" placeholder="Кто это..."></textarea></div>
-      </div>
-      <div class="btn-row"><button class="btn primary" id="btnCreateMonster">Создать и сохранить на сервер</button></div>
+    <button id="cameraButton" title="Переключить камеру">↻</button>
+
+    <!-- Сенсорное управление поворотом -->
+    <div id="touchControls">
+
+        <div class="empty"></div>
+        <button data-pitch="-1">↑</button>
+        <div class="empty"></div>
+
+        <button data-yaw="-1">←</button>
+        <button data-pitch="1">↓</button>
+        <button data-yaw="1">→</button>
+
     </div>
 
-    <div class="panel" id="panel-shop">
-      <div class="player-bar">
-        <span>Ник:</span>
-        <input id="nickInput" style="flex:1;max-width:160px" maxlength="16" placeholder="Ник">
-        <button class="btn small" id="btnSaveNick">OK</button>
-        <span class="pts" id="shopPoints">0 ⬡</span>
-      </div>
-      <div class="section-title">Скины (30)</div>
-      <div class="card-grid" id="skinGrid"></div>
+    <!-- Панель отладки -->
+    <div id="debug">
+
+        <b>ОТЛАДКА ПК</b>
+
+        <div class="debugRow">
+            <button onclick="movePlayer(0,1)">W ↑</button>
+        </div>
+
+        <div class="debugRow">
+            <button onclick="movePlayer(-1,0)">A ←</button>
+            <button onclick="movePlayer(1,0)">D →</button>
+        </div>
+
+        <div class="debugRow">
+            <button onclick="movePlayer(0,-1)">S ↓</button>
+        </div>
+
+        <div class="debugRow">
+            <button onclick="rotateCamera(-10,0)">↶</button>
+            <button onclick="rotateCamera(10,0)">↷</button>
+        </div>
+
+        <button id="debugToggle">Скрыть отладку</button>
     </div>
 
-    <div class="panel" id="panel-weapons">
-      <div class="player-bar">
-        <span>Твои очки</span>
-        <span class="pts" id="wepPoints">0 ⬡</span>
-      </div>
-      <div class="section-title">Оружие</div>
-      <div class="card-grid" id="weaponGrid"></div>
-      <div class="hint" style="margin-top:10px;">
-        Атака: на телефоне — <b>тряска</b>, на ПК — <kbd>Пробел</kbd> или кнопка АТАКА.<br>
-        Радиус удара маленький — подойди вплотную.
-      </div>
+    <div id="bottom">
+
+        <div id="message">
+            Нажми «Запустить AR».
+        </div>
+
+        <div class="buttons">
+            <button id="startButton">Запустить AR</button>
+            <button id="placeButton">+1 объект</button>
+            <button id="attackButton">Атака</button>
+        </div>
+
     </div>
 
-    <div class="panel" id="panel-admin">
-      <div class="admin-gate">
-        <input type="password" id="adminCode" placeholder="Код доступа" maxlength="12">
-        <button class="btn" id="adminUnlockBtn">Войти</button>
-      </div>
-      <div class="admin-panel" id="adminPanel">
-        <div class="section-title">Объекты карты
-          <button class="btn small danger" id="adminCloseBtn">Скрыть</button>
-        </div>
-        <div class="obj-list" id="objList"></div>
-        <div class="btn-row">
-          <button class="btn" data-add="box">+ Коробка</button>
-          <button class="btn" data-add="circle">+ Круг</button>
-          <button class="btn" data-add="image">+ Картинка</button>
-          <button class="btn" data-add="spawner">+ Спавнер</button>
-        </div>
+</div>
 
-        <div id="editSection" style="display:none;margin-top:8px;">
-          <div class="section-title">Редактор: <span id="editTypeLabel">—</span></div>
-          <div class="form-grid">
-            <div class="form-field"><label>Цвет</label><input type="color" id="fColor" value="#7cffb2"></div>
-            <div class="form-field"><label>Lat</label><input type="number" id="fLat" step="0.00001"></div>
-            <div class="form-field"><label>Lng</label><input type="number" id="fLng" step="0.00001"></div>
-            <div class="form-field" id="fieldW"><label>Ширина (м)</label><input type="number" id="fWidth" value="10" min="1"></div>
-            <div class="form-field" id="fieldH"><label>Высота/Радиус (м)</label><input type="number" id="fHeight" value="10" min="1"></div>
-          </div>
-          <div class="form-field" id="fieldUrl" style="display:none;margin-top:6px;">
-            <label>URL картинки</label><input id="fUrl" placeholder="https://...">
-          </div>
-          <div class="btn-row" style="margin-top:6px;">
-            <button class="btn small" id="btnNudgeUp">↑</button>
-            <button class="btn small" id="btnNudgeDown">↓</button>
-            <button class="btn small" id="btnNudgeLeft">←</button>
-            <button class="btn small" id="btnNudgeRight">→</button>
-            <button class="btn small" id="btnGrow">+ размер</button>
-            <button class="btn small" id="btnShrink">− размер</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-            <input type="checkbox" id="fCollision"><label for="fCollision">Коллизия</label>
-          </div>
 
-          <div id="spawnerFields" style="display:none;margin-top:10px;">
-            <label>Частота спавна (сек)</label>
-            <input type="number" id="fFreq" value="12" min="3" style="margin-bottom:6px;">
-            <label>Монстры и шанс % (микс)</label>
-            <div id="spawnChances"></div>
-            <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-              <input type="checkbox" id="fVisible" checked><label for="fVisible">Спавнер видим</label>
-            </div>
-          </div>
+<script>
 
-          <div class="btn-row" style="margin-top:8px;">
-            <button class="btn primary" id="btnApply">Применить</button>
-            <button class="btn" id="btnSetHere">Сюда</button>
-            <button class="btn danger" id="btnDelete">Удалить</button>
-          </div>
-          <div class="editor-help">
-            Стрелки / кнопки — двигать объект. +/- размер.<br>
-            Подписи на объектах отключены.
-          </div>
-        </div>
+/* ==================================================
+   1. НАСТРОЙКИ
+================================================== */
 
-        <div class="section-title" style="margin-top:12px;">Карта (общая)</div>
-        <div class="btn-row">
-          <button class="btn primary" id="btnSaveMap">Сохранить</button>
-          <button class="btn" id="btnReloadMap">Загрузить</button>
-          <button class="btn danger" id="btnClearMap">Очистить</button>
-        </div>
-      </div>
-    </div>
-  </div>
+const CONFIG = {
+    horizontalFov: 70,
+    verticalFov: 55,
+    maxDistance: 100,
+    attackDistance: 8,
+    attackDamage: 25,
+    maxSize: 250,
+    minSizeDistance: 2,
+    debugStep: 1
+};
 
-  
-<script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
-    import {
-      getFirestore, doc, getDoc, setDoc, onSnapshot
-    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const EMOJIS = [
+    "👾", "👹", "👻", "💀",
+    "🤖", "🧟", "🐲", "👽"
+];
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyCu9VKI5GcE6AngclPEONTmtMzDLvyiOM0",
-      authDomain: "radar-f9a5e.firebaseapp.com",
-      projectId: "radar-f9a5e",
-      storageBucket: "radar-f9a5e.firebasestorage.app",
-      messagingSenderId: "769036660241",
-      appId: "1:769036660241:web:e003b70e3a059104094bb0",
-      measurementId: "G-BFYBPVYWN8"
+const $ = id => document.getElementById(id);
+
+const player = {
+    lat: 0,
+    lng: 0,
+    heading: 0,
+    pitch: 0,
+    gpsReady: false,
+    debug: true
+};
+
+let monsters = [];
+let monsterElements = new Map();
+
+let gpsWatchId = null;
+let cameraStream = null;
+let cameraFacing = "environment";
+
+let placementMode = false;
+let ghostEmoji = "👾";
+
+let audioContext = null;
+let demoWorld = false;
+
+let orientationBaseline = null;
+let orientationStarted = false;
+
+
+/* ==================================================
+   2. МАТЕМАТИКА
+================================================== */
+
+function radians(v) {
+    return v * Math.PI / 180;
+}
+
+function degrees(v) {
+    return v * 180 / Math.PI;
+}
+
+function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+}
+
+function normalizeAngle(v) {
+    return ((v % 360) + 360) % 360;
+}
+
+function angleDifference(a, b) {
+    return ((a - b + 540) % 360) - 180;
+}
+
+
+/* ==================================================
+   3. GPS-ГЕОМЕТРИЯ
+================================================== */
+
+function getDistance(lat1, lng1, lat2, lng2) {
+
+    const R = 6371000;
+
+    const dLat = radians(lat2 - lat1);
+    const dLng = radians(lng2 - lng1);
+
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(radians(lat1)) *
+        Math.cos(radians(lat2)) *
+        Math.sin(dLng / 2) ** 2;
+
+    return 2 * R * Math.atan2(
+        Math.sqrt(a),
+        Math.sqrt(1 - a)
+    );
+}
+
+function getBearing(lat1, lng1, lat2, lng2) {
+
+    const p1 = radians(lat1);
+    const p2 = radians(lat2);
+    const dl = radians(lng2 - lng1);
+
+    const y = Math.sin(dl) * Math.cos(p2);
+
+    const x =
+        Math.cos(p1) * Math.sin(p2) -
+        Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+
+    return normalizeAngle(degrees(Math.atan2(y, x)));
+}
+
+function destinationPoint(lat, lng, distance, bearing) {
+
+    const R = 6371000;
+
+    const d = distance / R;
+    const b = radians(bearing);
+
+    const p1 = radians(lat);
+    const l1 = radians(lng);
+
+    const p2 = Math.asin(
+        Math.sin(p1) * Math.cos(d) +
+        Math.cos(p1) * Math.sin(d) * Math.cos(b)
+    );
+
+    const l2 = l1 + Math.atan2(
+        Math.sin(b) * Math.sin(d) * Math.cos(p1),
+        Math.cos(d) - Math.sin(p1) * Math.sin(p2)
+    );
+
+    return {
+        lat: degrees(p2),
+        lng: ((degrees(l2) + 540) % 360) - 180
     };
+}
 
-    let db, mapDocRef, bestiaryDocRef;
+
+/* ==================================================
+   4. СОХРАНЕНИЕ
+================================================== */
+
+function saveMonsters() {
+
     try {
-      const fbApp = initializeApp(firebaseConfig);
-      try { getAnalytics(fbApp); } catch (_) {}
-      db = getFirestore(fbApp);
-      mapDocRef = doc(db, "maps", "current");
-      bestiaryDocRef = doc(db, "bestiary", "all");
+        localStorage.setItem(
+            "monster_ar_data",
+            JSON.stringify(monsters)
+        );
     } catch (e) {
-      console.error("Firebase init error", e);
+        console.warn("Ошибка сохранения", e);
     }
+}
 
-    const SCAN_COOLDOWN = 1000;
-    const SCAN_VISIBLE = 3000;
-    const SCAN_RANGE = 55;
-    const RADAR_R = 140;
-    const MAX_M = 70;
-    const GPS_GAIN = 4.5;
-    const MOVE_LAT = 0.000045;
-    const MOVE_LNG = 0.00006;
-    const ADMIN_CODE = "675259";
-    const ATK_RANGE = 12;
-    const NUDGE = 0.00004;
+function loadMonsters() {
 
-    const DEFAULT_BESTIARY = [
-      { id: "ten", name: "Тень", icon: "", size: 12, weapon: "меч", ai: 2, points: 8, hp: 25, dmg: 4, rate: 2.5, desc: "Быстрая тень из тумана." },
-      { id: "wolf", name: "Волк", icon: "", size: 14, weapon: "меч", ai: 2, points: 12, hp: 40, dmg: 6, rate: 2, desc: "Охотится стаей." },
-      { id: "slime", name: "Слизень", icon: "", size: 16, weapon: "магия", ai: 1, points: 5, hp: 20, dmg: 3, rate: 3, desc: "Медленный, но живучий." },
-      { id: "ghost", name: "Призрак", icon: "", size: 13, weapon: "магия", ai: 3, points: 18, hp: 30, dmg: 8, rate: 1.8, desc: "Атакует из ниоткуда." },
-      { id: "golem", name: "Голем", icon: "", size: 20, weapon: "меч", ai: 1, points: 25, hp: 80, dmg: 12, rate: 3.5, desc: "Каменный страж." }
-    ];
+    try {
+        const data = localStorage.getItem("monster_ar_data");
 
-    const WEAPONS = [
-      { id: "fist", name: "Кулак", icon: "✊", dmg: 4, range: ATK_RANGE, price: 0, desc: "Базовый удар" },
-      { id: "knife", name: "Нож", icon: "🔪", dmg: 8, range: ATK_RANGE, price: 30, desc: "Быстрый клинок" },
-      { id: "sword", name: "Меч", icon: "⚔️", dmg: 14, range: ATK_RANGE + 2, price: 80, desc: "Тяжёлый удар" },
-      { id: "bow", name: "Лук", icon: "🏹", dmg: 11, range: ATK_RANGE + 8, price: 120, desc: "Чуть дальше" },
-      { id: "magic", name: "Магия", icon: "✨", dmg: 18, range: ATK_RANGE + 5, price: 200, desc: "Мощный заряд" }
-    ];
+        if (data) {
+            const parsed = JSON.parse(data);
 
-    const SKINS = [
-      "👤","😎","🥷","🧙","🧛","🧟","👻","👽","🤖","🐸",
-      "🐱","🦊","🐺","🐲","🦄","😈","💀","🤡","🤠","🦸",
-      "🧑‍🚀","👮","🕵️","💂","👷","👸","🤴","🧑‍🎤","🧑‍💻","🔥"
-    ];
-
-    let playerPos = null;
-    let gpsBase = null;
-    let virtualOffset = { lat: 0, lng: 0 };
-    let isMobile = false;
-    let keys = { up:0, down:0, left:0, right:0 };
-    let isCooling = false;
-    let visibilityUntil = 0;
-    let isAdmin = false;
-    let mapObjects = [];
-    let selectedObjId = null;
-    let bestiary = DEFAULT_BESTIARY.slice();
-    let monsters = [];
-    let spawnerTimers = {};
-    let lastAtk = 0;
-    let gameStarted = false;
-
-    function loadProfile() {
-      try {
-        const raw = localStorage.getItem("md_profile");
-        if (raw) return JSON.parse(raw);
-      } catch (_) {}
-      return { nick: "Игрок", skin: 0, points: 0, weapons: ["fist"], equipped: "fist" };
-    }
-    let profile = loadProfile();
-    function saveProfile() {
-      localStorage.setItem("md_profile", JSON.stringify(profile));
-      refreshHud();
-    }
-
-    const toRad = d => d * Math.PI / 180;
-    const toDeg = r => r * 180 / Math.PI;
-    function dist(a, b) {
-      const R = 6371000;
-      const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
-      const x = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLng/2)**2;
-      return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
-    }
-    function bearing(a, b) {
-      const dLng = toRad(b.lng - a.lng);
-      const y = Math.sin(dLng)*Math.cos(toRad(b.lat));
-      const x = Math.cos(toRad(a.lat))*Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.cos(dLng);
-      return (toDeg(Math.atan2(y, x)) + 360) % 360;
-    }
-    function uid() { return "x" + Math.random().toString(36).slice(2, 9); }
-    function log(msg, type) {
-      const el = document.getElementById("log");
-      if (!el) return;
-      const e = document.createElement("div");
-      e.className = "log-entry " + (type || "");
-      const t = new Date().toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
-      e.textContent = "[" + t + "] " + msg;
-      el.prepend(e);
-      while (el.children.length > 35) el.lastChild.remove();
-    }
-    function detectDevice() {
-      const ua = navigator.userAgent || "";
-      const touch = navigator.maxTouchPoints > 0 || "ontouchstart" in window;
-      const mua = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-      isMobile = (touch && mua) || (touch && innerWidth < 900);
-    }
-
-    document.querySelectorAll(".tab").forEach(tab => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-        document.querySelectorAll(".panel").forEach(p => { p.classList.remove("active"); p.style.display = "none"; });
-        tab.classList.add("active");
-        const p = document.getElementById("panel-" + tab.dataset.tab);
-        p.classList.add("active");
-        p.style.display = "flex";
-        if (tab.dataset.tab === "bestiary") renderBestiary();
-        if (tab.dataset.tab === "shop") renderShop();
-        if (tab.dataset.tab === "weapons") renderWeapons();
-      });
-    });
-
-    function startGame() {
-      if (gameStarted) return;
-      gameStarted = true;
-      document.getElementById("permissionBlock").style.display = "none";
-      document.getElementById("tabs").style.display = "flex";
-      const radar = document.getElementById("panel-radar");
-      radar.style.display = "flex";
-      radar.classList.add("active");
-      detectDevice();
-      refreshHud();
-      const hint = document.getElementById("controlsHint");
-      if (isMobile) {
-        hint.innerHTML = "GPS ×4.5 · Тряска = атака · Скан 3 сек";
-        startGps();
-      } else {
-        hint.innerHTML = "ПК: <kbd>↑↓←→</kbd> · <kbd>Пробел</kbd> атака · Скан 3 сек";
-        startKeyboardMode();
-      }
-      if (mapDocRef) subscribeMap();
-      if (bestiaryDocRef) subscribeBestiary();
-      setInterval(tickAI, 400);
-      setupShake();
-      log("Игра запущена", "success");
-    }
-    window.startGame = startGame;
-
-    // bind start button when DOM ready
-    const startBtn = document.getElementById("startBtn");
-    if (startBtn) startBtn.addEventListener("click", startGame);
-
-    function refreshHud() {
-      const nick = profile.nick || "Игрок";
-      document.getElementById("hudNick").textContent = nick;
-      document.getElementById("hudPoints").textContent = profile.points + " ⬡";
-      document.getElementById("shopPoints").textContent = profile.points + " ⬡";
-      document.getElementById("wepPoints").textContent = profile.points + " ⬡";
-      document.getElementById("playerNickLabel").textContent = nick;
-      document.getElementById("playerSkinEl").textContent = SKINS[profile.skin] || "👤";
-      const w = WEAPONS.find(x => x.id === profile.equipped);
-      document.getElementById("hudWeapon").textContent = w ? w.name : "—";
-      const ni = document.getElementById("nickInput");
-      if (ni) ni.value = nick;
-    }
-
-    function startGps() {
-      if (!navigator.geolocation) { startKeyboardMode(); return; }
-      document.getElementById("gpsStatus").textContent = "GPS: поиск...";
-      navigator.geolocation.watchPosition(onGps, onGpsErr, {
-        enableHighAccuracy: true, maximumAge: 500, timeout: 10000
-      });
-    }
-
-    function onGps(pos) {
-      const lat = pos.coords.latitude, lng = pos.coords.longitude, accuracy = pos.coords.accuracy;
-      if (!gpsBase) {
-        gpsBase = { lat, lng };
-        playerPos = { lat, lng };
-        virtualOffset = { lat: 0, lng: 0 };
-        ensureDefaultMonster();
-        log("GPS зафиксирован", "success");
-      } else {
-        const dLat = (lat - gpsBase.lat) * GPS_GAIN;
-        const dLng = (lng - gpsBase.lng) * GPS_GAIN;
-        playerPos = {
-          lat: gpsBase.lat + dLat + virtualOffset.lat,
-          lng: gpsBase.lng + dLng + virtualOffset.lng
-        };
-        gpsBase.lat = gpsBase.lat * 0.98 + lat * 0.02;
-        gpsBase.lng = gpsBase.lng * 0.98 + lng * 0.02;
-      }
-      document.getElementById("gpsDot").className = "status-dot online";
-      document.getElementById("gpsStatus").textContent = "GPS ±" + Math.round(accuracy) + "м ×" + GPS_GAIN;
-      document.getElementById("playerCoords").textContent = playerPos.lat.toFixed(5) + ", " + playerPos.lng.toFixed(5);
-      updateAll();
-    }
-
-    function onGpsErr(err) {
-      document.getElementById("gpsDot").className = "status-dot offline";
-      if (isMobile) {
-        document.getElementById("gpsStatus").textContent = "GPS: ошибка";
-        log("GPS: " + err.message, "danger");
-      } else if (!playerPos) startKeyboardMode();
-    }
-
-    function startKeyboardMode() {
-      playerPos = { lat: 55.7558, lng: 37.6173 };
-      ensureDefaultMonster();
-      document.getElementById("gpsDot").className = "status-dot online";
-      document.getElementById("gpsStatus").textContent = "ПК: стрелки";
-      document.getElementById("playerCoords").textContent = playerPos.lat.toFixed(5) + ", " + playerPos.lng.toFixed(5);
-      log("Режим стрелок", "success");
-      updateAll();
-    }
-
-    function ensureDefaultMonster() {
-      if (!playerPos) return;
-      if (monsters.length === 0 && !mapObjects.some(o => o.type === "spawner")) {
-        const def = bestiary[0];
-        monsters.push(makeMonsterInstance(def, playerPos.lat + 0.00035, playerPos.lng + 0.00025));
-        log("Тень рядом (~40 м)", "success");
-      }
-    }
-
-    function movePlayer(dLat, dLng) {
-      if (!playerPos || isMobile) return;
-      playerPos.lat += dLat;
-      playerPos.lng += dLng;
-      document.getElementById("playerCoords").textContent = playerPos.lat.toFixed(5) + ", " + playerPos.lng.toFixed(5);
-      updateAll();
-    }
-
-    function handleMove() {
-      if (isMobile) return;
-      if (isAdmin && selectedObjId && document.getElementById("adminPanel").classList.contains("open")) return;
-      let m = false;
-      if (keys.up) { movePlayer(MOVE_LAT, 0); m = true; }
-      if (keys.down) { movePlayer(-MOVE_LAT, 0); m = true; }
-      if (keys.left) { movePlayer(0, -MOVE_LNG); m = true; }
-      if (keys.right) { movePlayer(0, MOVE_LNG); m = true; }
-      if (m) requestAnimationFrame(handleMove);
-    }
-
-    window.addEventListener("keydown", e => {
-      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)) e.preventDefault();
-      if (e.code === "Space") { e.preventDefault(); doAttack(); }
-      if (isAdmin && selectedObjId && document.getElementById("adminPanel").classList.contains("open")) {
-        if (e.key === "ArrowUp") { nudgeSelected(NUDGE, 0); return; }
-        if (e.key === "ArrowDown") { nudgeSelected(-NUDGE, 0); return; }
-        if (e.key === "ArrowLeft") { nudgeSelected(0, -NUDGE); return; }
-        if (e.key === "ArrowRight") { nudgeSelected(0, NUDGE); return; }
-      }
-      if (isMobile) return;
-      if (e.key === "ArrowUp") keys.up = 1;
-      if (e.key === "ArrowDown") keys.down = 1;
-      if (e.key === "ArrowLeft") keys.left = 1;
-      if (e.key === "ArrowRight") keys.right = 1;
-      if (keys.up||keys.down||keys.left||keys.right) requestAnimationFrame(handleMove);
-    });
-    window.addEventListener("keyup", e => {
-      if (e.key === "ArrowUp") keys.up = 0;
-      if (e.key === "ArrowDown") keys.down = 0;
-      if (e.key === "ArrowLeft") keys.left = 0;
-      if (e.key === "ArrowRight") keys.right = 0;
-    });
-
-    function setupShake() {
-      let last = 0;
-      window.addEventListener("devicemotion", e => {
-        const a = e.accelerationIncludingGravity;
-        if (!a) return;
-        const force = Math.abs(a.x||0) + Math.abs(a.y||0) + Math.abs(a.z||0);
-        const now = Date.now();
-        if (force > 28 && now - last > 600) {
-          last = now;
-          doAttack();
+            if (Array.isArray(parsed)) {
+                monsters = parsed.filter(m =>
+                    Number.isFinite(m.lat) &&
+                    Number.isFinite(m.lng) &&
+                    typeof m.id === "string"
+                );
+            }
         }
-      }, true);
+    } catch (e) {
+        console.warn("Ошибка загрузки", e);
     }
+}
 
-    function subscribeMap() {
-      onSnapshot(mapDocRef, snap => {
-        if (snap.exists()) {
-          mapObjects = snap.data().objects || [];
-          document.getElementById("mapDot").className = "status-dot online";
-          document.getElementById("mapStatus").textContent = "Карта " + mapObjects.length;
-          restartSpawners();
-          if (isAdmin) renderObjList();
-          updateAll();
-        } else {
-          document.getElementById("mapStatus").textContent = "Карта пусто";
-        }
-      }, err => log("Карта: " + err.message, "danger"));
-    }
+function createMonster(lat, lng, emoji, name) {
 
-    async function saveMap() {
-      try {
-        await setDoc(mapDocRef, { objects: mapObjects, updatedAt: Date.now() });
-        log("Карта сохранена", "success");
-      } catch (e) { log("Сохранение: " + e.message, "danger"); }
-    }
+    const m = {
+        id: crypto.randomUUID
+            ? crypto.randomUUID()
+            : String(Date.now() + Math.random()),
 
-    async function clearMap() {
-      if (!confirm("Очистить карту у всех?")) return;
-      mapObjects = [];
-      stopSpawners();
-      await saveMap();
-      renderObjList();
-      selectedObjId = null;
-      document.getElementById("editSection").style.display = "none";
-      updateAll();
-    }
-
-    function subscribeBestiary() {
-      onSnapshot(bestiaryDocRef, snap => {
-        if (snap.exists() && Array.isArray(snap.data().list) && snap.data().list.length) {
-          bestiary = snap.data().list;
-        } else {
-          bestiary = DEFAULT_BESTIARY.slice();
-        }
-        renderBestiary();
-      }, () => { bestiary = DEFAULT_BESTIARY.slice(); });
-    }
-
-    async function saveBestiary() {
-      try {
-        await setDoc(bestiaryDocRef, { list: bestiary, updatedAt: Date.now() });
-        log("Бестиарий на сервере", "success");
-      } catch (e) { log("Бестиарий: " + e.message, "danger"); }
-    }
-
-    function stopSpawners() {
-      Object.values(spawnerTimers).forEach(clearInterval);
-      spawnerTimers = {};
-    }
-    function restartSpawners() {
-      stopSpawners();
-      mapObjects.filter(o => o.type === "spawner").forEach(sp => {
-        const freq = Math.max(3, sp.frequency || 12) * 1000;
-        setTimeout(() => spawnFrom(sp), 1500);
-        spawnerTimers[sp.id] = setInterval(() => spawnFrom(sp), freq);
-      });
-    }
-
-    function spawnFrom(sp) {
-      const entries = sp.chances || [];
-      if (!entries.length) return;
-      const total = entries.reduce((s, e) => s + (e.chance || 0), 0);
-      if (total <= 0) return;
-      let r = Math.random() * total;
-      let pick = entries[0].id;
-      for (const e of entries) {
-        r -= e.chance || 0;
-        if (r <= 0) { pick = e.id; break; }
-      }
-      const def = bestiary.find(b => b.id === pick) || bestiary[0];
-      if (!def) return;
-      const j = () => (Math.random() - 0.5) * 0.00025;
-      const m = makeMonsterInstance(def, sp.lat + j(), sp.lng + j());
-      monsters.push(m);
-      log("Спавн: " + def.name, "danger");
-      setTimeout(() => {
-        monsters = monsters.filter(x => x.id !== m.id);
-        updateAll();
-      }, 90000);
-      updateAll();
-    }
-
-    function makeMonsterInstance(def, lat, lng) {
-      return {
-        id: uid(), defId: def.id, name: def.name, icon: def.icon || "",
-        size: def.size || 14, color: aiColor(def.ai), lat, lng,
-        hp: def.hp, maxHp: def.hp, dmg: def.dmg, rate: def.rate || 2,
-        ai: def.ai || 1, points: def.points || 5, weapon: def.weapon || "меч",
-        lastAtk: 0, vx: 0, vy: 0
-      };
-    }
-    function aiColor(ai) {
-      return ai >= 3 ? "#ff4488" : ai === 2 ? "#ff8844" : "#88ff88";
-    }
-
-    function tickAI() {
-      if (!playerPos || !monsters.length) return;
-      const now = Date.now();
-      monsters.forEach(m => {
-        const d = dist(playerPos, m);
-        const ai = m.ai || 1;
-        if (ai === 1) {
-          if (Math.random() < 0.05) {
-            m.vx = (Math.random() - 0.5) * 0.00002;
-            m.vy = (Math.random() - 0.5) * 0.00002;
-          }
-          m.lat += m.vx || 0;
-          m.lng += m.vy || 0;
-        } else if (ai >= 2 && d < 60) {
-          const br = bearing(m, playerPos);
-          const step = ai === 3 ? 0.000028 : 0.000018;
-          m.lat += Math.cos(toRad(br)) * step * 0.15;
-          m.lng += Math.sin(toRad(br)) * step * 0.15;
-        }
-        if (ai === 3 && d < 18 && now - m.lastAtk > (m.rate || 2) * 1000) {
-          m.lastAtk = now;
-          log(m.name + " бьёт (−" + m.dmg + ")", "danger");
-        }
-      });
-      updateAll();
-    }
-
-    function toRadar(lat, lng) {
-      if (!playerPos) return null;
-      const d = dist(playerPos, { lat, lng });
-      const br = bearing(playerPos, { lat, lng });
-      const scale = RADAR_R / MAX_M;
-      const r = Math.min(d * scale, RADAR_R - 5);
-      const a = toRad(br - 90);
-      return { x: RADAR_R + r * Math.cos(a), y: RADAR_R + r * Math.sin(a), d, br };
-    }
-    function m2px(m) { return (m / MAX_M) * RADAR_R; }
-
-    function updateAll() {
-      renderMapObjs();
-      renderMonsters();
-      updateInfo();
-    }
-
-    function renderMapObjs() {
-      const ov = document.getElementById("radarOverlay");
-      if (!ov) return;
-      ov.querySelectorAll(".map-obj").forEach(e => e.remove());
-      if (!playerPos) return;
-      mapObjects.forEach(obj => {
-        const p = toRadar(obj.lat, obj.lng);
-        if (!p || p.d > MAX_M * 1.15) return;
-        if (obj.type === "spawner" && obj.visible === false) return;
-        let el;
-        if (obj.type === "image" && obj.url) {
-          el = document.createElement("img");
-          el.src = obj.url;
-          el.className = "map-obj image";
-          el.style.width = Math.max(8, m2px(obj.width||10)) + "px";
-          el.style.height = Math.max(8, m2px(obj.height||10)) + "px";
-        } else if (obj.type === "circle") {
-          el = document.createElement("div");
-          el.className = "map-obj circle";
-          const d = Math.max(6, m2px((obj.height||10)*2));
-          el.style.width = d + "px"; el.style.height = d + "px";
-          el.style.borderColor = obj.color || "#7cffb2";
-        } else if (obj.type === "spawner") {
-          el = document.createElement("div");
-          el.className = "map-obj spawner";
-          el.style.borderColor = obj.color || "#a6f";
-          el.style.color = obj.color || "#a6f";
-          el.textContent = "◉";
-        } else {
-          el = document.createElement("div");
-          el.className = "map-obj box";
-          el.style.width = Math.max(6, m2px(obj.width||10)) + "px";
-          el.style.height = Math.max(6, m2px(obj.height||10)) + "px";
-          el.style.borderColor = obj.color || "#7cffb2";
-        }
-        if (obj.id === selectedObjId) el.classList.add("selected-edit");
-        el.style.left = p.x + "px";
-        el.style.top = p.y + "px";
-        ov.appendChild(el);
-      });
-    }
-
-    function renderMonsters() {
-      const ov = document.getElementById("radarOverlay");
-      if (!ov) return;
-      ov.querySelectorAll(".monster-blip,.monster-label,.hp-bar").forEach(e => e.remove());
-      if (!playerPos) return;
-      const vis = Date.now() < visibilityUntil;
-      monsters.forEach(m => {
-        const p = toRadar(m.lat, m.lng);
-        if (!p || p.d > MAX_M * 1.1) return;
-        const show = vis && p.d <= SCAN_RANGE;
-        const blip = document.createElement("div");
-        blip.className = "monster-blip" + (show ? " visible" : "");
-        const sz = m.size || 14;
-        blip.style.width = sz + "px";
-        blip.style.height = sz + "px";
-        blip.style.background = m.color || "#f55";
-        blip.style.boxShadow = "0 0 8px " + (m.color || "#f55");
-        if (m.icon) {
-          const img = document.createElement("img");
-          img.src = m.icon;
-          blip.appendChild(img);
-        }
-        blip.style.left = p.x + "px";
-        blip.style.top = p.y + "px";
-        ov.appendChild(blip);
-        if (show) {
-          const lab = document.createElement("div");
-          lab.className = "monster-label visible";
-          lab.textContent = m.name;
-          lab.style.color = m.color || "#f88";
-          lab.style.left = p.x + "px";
-          lab.style.top = p.y + "px";
-          ov.appendChild(lab);
-          const hp = document.createElement("div");
-          hp.className = "hp-bar";
-          hp.style.width = Math.max(16, sz) + "px";
-          hp.style.left = p.x + "px";
-          hp.style.top = p.y + "px";
-          const fill = document.createElement("div");
-          fill.className = "fill";
-          fill.style.width = Math.max(0, (m.hp / m.maxHp) * 100) + "%";
-          hp.appendChild(fill);
-          ov.appendChild(hp);
-        }
-      });
-    }
-
-    function updateInfo() {
-      if (!playerPos) return;
-      document.getElementById("objCount").textContent = mapObjects.length;
-      const near = monsters.filter(m => dist(playerPos, m) <= SCAN_RANGE);
-      document.getElementById("monsterCount").textContent = near.length;
-      if (!monsters.length) {
-        document.getElementById("nearestInfo").textContent = "—";
-        return;
-      }
-      let best = null, md = Infinity;
-      monsters.forEach(m => {
-        const d = dist(playerPos, m);
-        if (d < md) { md = d; best = m; }
-      });
-      if (best) document.getElementById("nearestInfo").textContent = best.name + " · " + Math.round(md) + "м";
-    }
-
-    document.getElementById("scanBtn").addEventListener("click", doScan);
-    function doScan() {
-      if (isCooling || !playerPos) return;
-      isCooling = true;
-      const btn = document.getElementById("scanBtn");
-      btn.disabled = true;
-      btn.classList.add("cooling");
-      document.getElementById("scanStatus").textContent = "CD";
-      const wave = document.getElementById("scanWave");
-      wave.classList.remove("active"); void wave.offsetWidth; wave.classList.add("active");
-      const found = monsters.filter(m => dist(playerPos, m) <= SCAN_RANGE);
-      visibilityUntil = Date.now() + SCAN_VISIBLE;
-      if (found.length) found.forEach(m => log("Обнаружен: " + m.name + " · " + Math.round(dist(playerPos, m)) + "м", "danger"));
-      else log("Пусто в радиусе", "success");
-      updateAll();
-      setTimeout(() => { updateAll(); log("Сигнал потерян", "success"); }, SCAN_VISIBLE);
-      setTimeout(() => {
-        isCooling = false; btn.disabled = false; btn.classList.remove("cooling");
-        btn.querySelector(".bar").style.width = "0";
-        document.getElementById("scanStatus").textContent = "Скан";
-      }, SCAN_COOLDOWN);
-    }
-
-    document.getElementById("atkBtn").addEventListener("click", doAttack);
-    function doAttack() {
-      if (!playerPos) return;
-      const now = Date.now();
-      if (now - lastAtk < 450) return;
-      lastAtk = now;
-      const wep = WEAPONS.find(w => w.id === profile.equipped) || WEAPONS[0];
-      const targets = monsters
-        .map(m => ({ m, d: dist(playerPos, m) }))
-        .filter(x => x.d <= wep.range)
-        .sort((a, b) => a.d - b.d);
-      if (!targets.length) {
-        log("Мимо (" + wep.name + ", " + wep.range + "м)", "info");
-        return;
-      }
-      const t = targets[0].m;
-      t.hp -= wep.dmg;
-      log(wep.icon + " " + wep.name + " → " + t.name + " (−" + wep.dmg + " HP)", "success");
-      if (t.hp <= 0) {
-        profile.points += t.points || 5;
-        saveProfile();
-        log("Убит " + t.name + "! +" + (t.points || 5) + " ⬡", "gold");
-        monsters = monsters.filter(x => x.id !== t.id);
-      }
-      visibilityUntil = Math.max(visibilityUntil, Date.now() + 1200);
-      updateAll();
-    }
-
-    function renderShop() {
-      refreshHud();
-      const grid = document.getElementById("skinGrid");
-      grid.innerHTML = "";
-      SKINS.forEach((s, i) => {
-        const card = document.createElement("div");
-        card.className = "card" + (profile.skin === i ? " equipped" : "");
-        const icon = document.createElement("div");
-        icon.className = "icon";
-        icon.textContent = s;
-        const title = document.createElement("div");
-        title.className = "title";
-        title.textContent = "Скин " + (i + 1);
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.textContent = profile.skin === i ? "надет" : "выбрать";
-        card.appendChild(icon);
-        card.appendChild(title);
-        card.appendChild(meta);
-        card.onclick = () => { profile.skin = i; saveProfile(); renderShop(); log("Скин изменён", "info"); };
-        grid.appendChild(card);
-      });
-    }
-
-    document.getElementById("btnSaveNick").addEventListener("click", () => {
-      const n = document.getElementById("nickInput").value.trim().slice(0, 16);
-      if (!n) return;
-      profile.nick = n;
-      saveProfile();
-      log("Ник: " + n, "success");
-    });
-
-    function renderWeapons() {
-      refreshHud();
-      const grid = document.getElementById("weaponGrid");
-      grid.innerHTML = "";
-      WEAPONS.forEach(w => {
-        const owned = profile.weapons.includes(w.id);
-        const eq = profile.equipped === w.id;
-        const card = document.createElement("div");
-        card.className = "card" + (owned ? " owned" : "") + (eq ? " equipped" : "");
-        const icon = document.createElement("div");
-        icon.className = "icon";
-        icon.textContent = w.icon;
-        const title = document.createElement("div");
-        title.className = "title";
-        title.textContent = w.name;
-        const meta1 = document.createElement("div");
-        meta1.className = "meta";
-        meta1.textContent = "Урон " + w.dmg + " · " + w.range + "м";
-        const meta2 = document.createElement("div");
-        meta2.className = "meta";
-        meta2.textContent = w.desc;
-        const price = document.createElement("div");
-        price.className = "price";
-        price.textContent = owned ? (eq ? "экипировано" : "надеть") : (w.price + " ⬡");
-        card.appendChild(icon);
-        card.appendChild(title);
-        card.appendChild(meta1);
-        card.appendChild(meta2);
-        card.appendChild(price);
-        card.onclick = () => {
-          if (!owned) {
-            if (profile.points < w.price) { log("Не хватает очков", "danger"); return; }
-            profile.points -= w.price;
-            profile.weapons.push(w.id);
-            profile.equipped = w.id;
-            saveProfile();
-            log("Куплено: " + w.name, "gold");
-          } else {
-            profile.equipped = w.id;
-            saveProfile();
-            log("Оружие: " + w.name, "info");
-          }
-          renderWeapons();
-        };
-        grid.appendChild(card);
-      });
-    }
-
-    function renderBestiary() {
-      document.getElementById("bestiaryCount").textContent = bestiary.length + " шт.";
-      const grid = document.getElementById("bestiaryGrid");
-      grid.innerHTML = "";
-      bestiary.forEach(b => {
-        const card = document.createElement("div");
-        card.className = "card";
-        const icon = document.createElement("div");
-        icon.className = "icon";
-        if (b.icon) {
-          const img = document.createElement("img");
-          img.src = b.icon;
-          img.onerror = () => { icon.textContent = "👾"; };
-          icon.appendChild(img);
-        } else {
-          icon.textContent = "👾";
-        }
-        const title = document.createElement("div");
-        title.className = "title";
-        title.textContent = b.name;
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.textContent = "ИИ " + b.ai + " · " + b.weapon;
-        const price = document.createElement("div");
-        price.className = "price";
-        price.textContent = "+" + b.points + " ⬡ · HP " + b.hp;
-        card.appendChild(icon);
-        card.appendChild(title);
-        card.appendChild(meta);
-        card.appendChild(price);
-        card.onclick = () => showBestiaryDetail(b);
-        grid.appendChild(card);
-      });
-    }
-
-    function showBestiaryDetail(b) {
-      const el = document.getElementById("bestiaryDetail");
-      el.classList.add("open");
-      el.innerHTML = "";
-      const title = document.createElement("b");
-      title.style.color = "#7cffb2";
-      title.textContent = b.name;
-      el.appendChild(title);
-      el.appendChild(document.createElement("br"));
-      el.appendChild(document.createTextNode(b.desc || "—"));
-      el.appendChild(document.createElement("br"));
-      el.appendChild(document.createElement("br"));
-      el.appendChild(document.createTextNode("ИИ: " + b.ai + " · Оружие: " + b.weapon + " · Размер: " + b.size));
-      el.appendChild(document.createElement("br"));
-      el.appendChild(document.createTextNode("HP: " + b.hp + " · Урон: " + b.dmg + " · Атака раз в " + b.rate + "с"));
-      el.appendChild(document.createElement("br"));
-      const reward = document.createElement("span");
-      reward.innerHTML = 'Награда: <span style="color:#ffd700">' + b.points + " ⬡</span>";
-      el.appendChild(reward);
-      if (b.custom) {
-        el.appendChild(document.createElement("br"));
-        const del = document.createElement("button");
-        del.className = "btn small danger";
-        del.style.marginTop = "6px";
-        del.textContent = "Удалить с сервера";
-        del.onclick = async () => {
-          bestiary = bestiary.filter(x => x.id !== b.id);
-          await saveBestiary();
-          el.classList.remove("open");
-          renderBestiary();
-        };
-        el.appendChild(del);
-      }
-    }
-
-    document.getElementById("btnCreateMonster").addEventListener("click", async () => {
-      const name = document.getElementById("cmName").value.trim();
-      if (!name) { log("Укажи имя", "danger"); return; }
-      const m = {
-        id: uid(), name,
-        icon: document.getElementById("cmIcon").value.trim(),
-        size: +document.getElementById("cmSize").value || 14,
-        weapon: document.getElementById("cmWeapon").value,
-        ai: +document.getElementById("cmAI").value || 1,
-        points: +document.getElementById("cmPoints").value || 10,
-        hp: +document.getElementById("cmHp").value || 30,
-        dmg: +document.getElementById("cmDmg").value || 5,
-        rate: +document.getElementById("cmRate").value || 2,
-        desc: document.getElementById("cmDesc").value.trim(),
-        custom: true
-      };
-      bestiary.push(m);
-      await saveBestiary();
-      renderBestiary();
-      log("Монстр создан: " + name, "success");
-    });
-
-    document.getElementById("adminUnlockBtn").addEventListener("click", () => {
-      if (document.getElementById("adminCode").value.trim() === ADMIN_CODE) {
-        isAdmin = true;
-        document.getElementById("adminPanel").classList.add("open");
-        document.getElementById("adminCode").value = "";
-        renderObjList();
-        log("Админ OK", "success");
-      } else log("Неверный код", "danger");
-    });
-    document.getElementById("adminCloseBtn").addEventListener("click", () => {
-      document.getElementById("adminPanel").classList.remove("open");
-    });
-
-    document.querySelectorAll("[data-add]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        if (!playerPos) { log("Нет позиции", "danger"); return; }
-        const type = btn.dataset.add;
-        const obj = {
-          id: uid(), type,
-          lat: playerPos.lat + (Math.random()-.5)*0.0003,
-          lng: playerPos.lng + (Math.random()-.5)*0.0003,
-          width: 8, height: 8,
-          color: type === "spawner" ? "#aa66ff" : "#7cffb2",
-          collision: false, url: "", frequency: 12, visible: true,
-          chances: bestiary.slice(0, 3).map(b => ({ id: b.id, chance: 30 }))
-        };
-        mapObjects.push(obj);
-        selectedObjId = obj.id;
-        renderObjList();
-        openEditor(obj);
-        updateAll();
-      });
-    });
-
-    function renderObjList() {
-      const list = document.getElementById("objList");
-      list.innerHTML = "";
-      mapObjects.forEach(o => {
-        const item = document.createElement("div");
-        item.className = "obj-item" + (o.id === selectedObjId ? " selected" : "");
-        const badge = document.createElement("span");
-        badge.className = "type-badge";
-        badge.textContent = o.type;
-        const coords = document.createElement("span");
-        coords.style.flex = "1";
-        coords.style.color = "#ccc";
-        coords.textContent = o.lat.toFixed(4) + ", " + o.lng.toFixed(4);
-        item.appendChild(badge);
-        item.appendChild(coords);
-        item.onclick = () => { selectedObjId = o.id; renderObjList(); openEditor(o); updateAll(); };
-        list.appendChild(item);
-      });
-    }
-
-    function openEditor(obj) {
-      document.getElementById("editSection").style.display = "block";
-      document.getElementById("editTypeLabel").textContent = obj.type;
-      document.getElementById("fColor").value = obj.color || "#7cffb2";
-      document.getElementById("fLat").value = obj.lat;
-      document.getElementById("fLng").value = obj.lng;
-      document.getElementById("fWidth").value = obj.width || 8;
-      document.getElementById("fHeight").value = obj.height || 8;
-      document.getElementById("fCollision").checked = !!obj.collision;
-      document.getElementById("fUrl").value = obj.url || "";
-      document.getElementById("fFreq").value = obj.frequency || 12;
-      document.getElementById("fVisible").checked = obj.visible !== false;
-      document.getElementById("fieldUrl").style.display = obj.type === "image" ? "block" : "none";
-      document.getElementById("spawnerFields").style.display = obj.type === "spawner" ? "block" : "none";
-      document.getElementById("fieldW").style.display = (obj.type === "box" || obj.type === "image") ? "block" : "none";
-      fillSpawnChances(obj);
-    }
-
-    function fillSpawnChances(obj) {
-      const box = document.getElementById("spawnChances");
-      if (!box) return;
-      const chances = (obj && obj.chances) || [];
-      box.innerHTML = "";
-      bestiary.forEach(b => {
-        const cur = chances.find(c => c.id === b.id);
-        const row = document.createElement("div");
-        row.className = "chance-row";
-        const name = document.createElement("span");
-        name.style.flex = "1";
-        name.textContent = b.name;
-        const inp = document.createElement("input");
-        inp.type = "number";
-        inp.min = "0";
-        inp.max = "100";
-        inp.value = cur ? cur.chance : 0;
-        inp.dataset.mid = b.id;
-        row.appendChild(name);
-        row.appendChild(inp);
-        row.appendChild(document.createTextNode(" %"));
-        box.appendChild(row);
-      });
-    }
-
-    function applyEditor() {
-      const obj = mapObjects.find(o => o.id === selectedObjId);
-      if (!obj) return;
-      obj.color = document.getElementById("fColor").value;
-      obj.lat = parseFloat(document.getElementById("fLat").value) || obj.lat;
-      obj.lng = parseFloat(document.getElementById("fLng").value) || obj.lng;
-      obj.width = parseFloat(document.getElementById("fWidth").value) || 8;
-      obj.height = parseFloat(document.getElementById("fHeight").value) || 8;
-      obj.collision = document.getElementById("fCollision").checked;
-      obj.url = document.getElementById("fUrl").value;
-      obj.frequency = parseInt(document.getElementById("fFreq").value) || 12;
-      obj.visible = document.getElementById("fVisible").checked;
-      if (obj.type === "spawner") {
-        obj.chances = [];
-        document.querySelectorAll("#spawnChances input").forEach(inp => {
-          const ch = parseInt(inp.value) || 0;
-          if (ch > 0) obj.chances.push({ id: inp.dataset.mid, chance: ch });
-        });
-      }
-      renderObjList();
-      updateAll();
-      restartSpawners();
-      log("Объект обновлён", "info");
-    }
-    document.getElementById("btnApply").addEventListener("click", applyEditor);
-    document.getElementById("btnSetHere").addEventListener("click", () => {
-      if (!playerPos) return;
-      document.getElementById("fLat").value = playerPos.lat.toFixed(6);
-      document.getElementById("fLng").value = playerPos.lng.toFixed(6);
-    });
-    document.getElementById("btnDelete").addEventListener("click", () => {
-      mapObjects = mapObjects.filter(o => o.id !== selectedObjId);
-      selectedObjId = null;
-      document.getElementById("editSection").style.display = "none";
-      renderObjList(); updateAll(); restartSpawners();
-    });
-
-    function nudgeSelected(dLat, dLng) {
-      const obj = mapObjects.find(o => o.id === selectedObjId);
-      if (!obj) return;
-      obj.lat += dLat; obj.lng += dLng;
-      document.getElementById("fLat").value = obj.lat.toFixed(6);
-      document.getElementById("fLng").value = obj.lng.toFixed(6);
-      updateAll();
-    }
-    function resizeSelected(delta) {
-      const obj = mapObjects.find(o => o.id === selectedObjId);
-      if (!obj) return;
-      obj.width = Math.max(2, (obj.width || 8) + delta);
-      obj.height = Math.max(2, (obj.height || 8) + delta);
-      document.getElementById("fWidth").value = obj.width;
-      document.getElementById("fHeight").value = obj.height;
-      updateAll();
-    }
-    document.getElementById("btnNudgeUp").onclick = () => nudgeSelected(NUDGE, 0);
-    document.getElementById("btnNudgeDown").onclick = () => nudgeSelected(-NUDGE, 0);
-    document.getElementById("btnNudgeLeft").onclick = () => nudgeSelected(0, -NUDGE);
-    document.getElementById("btnNudgeRight").onclick = () => nudgeSelected(0, NUDGE);
-    document.getElementById("btnGrow").onclick = () => resizeSelected(2);
-    document.getElementById("btnShrink").onclick = () => resizeSelected(-2);
-
-    document.getElementById("btnSaveMap").onclick = saveMap;
-    document.getElementById("btnReloadMap").onclick = () => {
-      if (!mapDocRef) return;
-      getDoc(mapDocRef).then(s => {
-        if (s.exists()) {
-          mapObjects = s.data().objects || [];
-          renderObjList();
-          restartSpawners();
-          updateAll();
-          log("Карта загружена", "success");
-        }
-      });
+        lat,
+        lng,
+        emoji: emoji || randomEmoji(),
+        name: name || "Монстр",
+        hp: 100,
+        maxHp: 100,
+        alive: true
     };
-    document.getElementById("btnClearMap").onclick = clearMap;
 
-    if (navigator.permissions) {
-      navigator.permissions.query({ name: "geolocation" }).then(r => {
-        if (r.state === "granted") startGame();
-      }).catch(() => {});
+    monsters.push(m);
+
+    saveMonsters();
+    updateCount();
+
+    return m;
+}
+
+function randomEmoji() {
+    return EMOJIS[
+        Math.floor(Math.random() * EMOJIS.length)
+    ];
+}
+
+function updateCount() {
+    $("count").textContent =
+        monsters.filter(m => m.alive).length;
+}
+
+
+/* ==================================================
+   5. ТЕСТОВЫЙ МИР
+================================================== */
+
+function createDemoWorld() {
+
+    const a = destinationPoint(0, 0, 12, 0);
+    const b = destinationPoint(0, 0, 25, 45);
+    const c = destinationPoint(0, 0, 18, 270);
+
+    createMonster(a.lat, a.lng, "👾", "Пиксель");
+    createMonster(b.lat, b.lng, "👻", "Призрак");
+    createMonster(c.lat, c.lng, "🐲", "Дракон");
+
+    demoWorld = true;
+}
+
+
+/* ==================================================
+   6. ПОДКЛЮЧЕНИЕ КАМЕРЫ
+================================================== */
+
+async function startCamera() {
+
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+
+        $("cameraStatus").textContent = "Недоступна";
+
+        throw new Error(
+            "Камера требует HTTPS или localhost."
+        );
     }
 
-    console.log("Monster Detector script loaded OK");
-  </script>
+    // Останавливаем старую камеру перед переключением.
+    stopCamera();
+
+    try {
+
+        cameraStream =
+            await navigator.mediaDevices.getUserMedia({
+
+                audio: false,
+
+                video: {
+                    facingMode: {
+                        ideal: cameraFacing
+                    },
+
+                    width: {
+                        ideal: 1280
+                    },
+
+                    height: {
+                        ideal: 720
+                    }
+                }
+            });
+
+        const video = $("camera");
+
+        video.srcObject = cameraStream;
+
+        await video.play();
+
+        $("cameraStatus").textContent = "Подключена";
+
+    } catch (error) {
+
+        $("cameraStatus").textContent = "Ошибка";
+
+        throw error;
+    }
+}
+
+function stopCamera() {
+
+    if (cameraStream) {
+
+        cameraStream.getTracks().forEach(track => {
+            track.stop();
+        });
+
+        cameraStream = null;
+    }
+
+    $("camera").srcObject = null;
+
+    $("cameraStatus").textContent = "Выключена";
+}
+
+$("cameraButton").addEventListener("click", async () => {
+
+    if (!cameraStream) return;
+
+    cameraFacing =
+        cameraFacing === "environment"
+            ? "user"
+            : "environment";
+
+    try {
+        await startCamera();
+    } catch (e) {
+        $("message").textContent = e.message;
+    }
+});
+
+
+/* ==================================================
+   7. GPS
+================================================== */
+
+function startGPS() {
+
+    if (!navigator.geolocation) {
+        $("gpsStatus").textContent = "Недоступен";
+        return;
+    }
+
+    if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+    }
+
+    $("gpsStatus").textContent = "Поиск...";
+
+    gpsWatchId = navigator.geolocation.watchPosition(
+
+        position => {
+
+            player.lat = position.coords.latitude;
+            player.lng = position.coords.longitude;
+
+            player.gpsReady = true;
+
+            $("gpsStatus").textContent = "Подключён";
+
+            $("coordinates").textContent =
+                player.lat.toFixed(6) + ", " +
+                player.lng.toFixed(6);
+
+            // Удаляем тестовые объекты только при переходе
+            // от тестового мира к реальному GPS.
+            if (demoWorld) {
+
+                monsters = [];
+
+                monsterElements.forEach(el => el.remove());
+                monsterElements.clear();
+
+                demoWorld = false;
+
+                // Первые реальные монстры появляются
+                // рядом с настоящим местоположением.
+                const a = destinationPoint(
+                    player.lat, player.lng, 15, player.heading
+                );
+
+                const b = destinationPoint(
+                    player.lat, player.lng, 25,
+                    normalizeAngle(player.heading + 55)
+                );
+
+                createMonster(a.lat, a.lng, "👾", "Первый");
+                createMonster(b.lat, b.lng, "👻", "Второй");
+
+            } else if (monsters.length === 0) {
+
+                const a = destinationPoint(
+                    player.lat, player.lng, 15, player.heading
+                );
+
+                createMonster(a.lat, a.lng, "👾", "Первый");
+            }
+
+            renderWorld();
+        },
+
+        error => {
+
+            $("gpsStatus").textContent =
+                "Ошибка";
+
+            $("message").textContent =
+                "GPS: " + error.message;
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 500,
+            timeout: 15000
+        }
+    );
+}
+
+
+/* ==================================================
+   8. ОРИЕНТАЦИЯ ТЕЛЕФОНА
+================================================== */
+
+function handleOrientation(event) {
+
+    if (event.beta === null || event.beta === undefined) {
+        return;
+    }
+
+    // На iOS доступно отдельное значение компаса.
+    if (Number.isFinite(event.webkitCompassHeading)) {
+
+        player.heading =
+            normalizeAngle(event.webkitCompassHeading);
+
+    } else if (Number.isFinite(event.alpha)) {
+
+        // Приближённое направление для устройств,
+        // не предоставляющих webkitCompassHeading.
+        player.heading =
+            normalizeAngle(360 - event.alpha);
+    }
+
+    // Базовая точка наклона берётся при запуске датчика.
+    // Это позволяет считать наклон относительно исходного положения.
+    if (orientationBaseline === null) {
+        orientationBaseline = event.beta;
+    }
+
+    player.pitch = clamp(
+        event.beta - orientationBaseline,
+        -85,
+        85
+    );
+
+    updateCompass();
+}
+
+async function startOrientation() {
+
+    if (orientationStarted) return;
+
+    if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function"
+    ) {
+
+        const result =
+            await DeviceOrientationEvent.requestPermission();
+
+        if (result !== "granted") {
+            throw new Error("Разрешение на датчики не получено.");
+        }
+    }
+
+    window.addEventListener(
+        "deviceorientation",
+        handleOrientation,
+        true
+    );
+
+    orientationStarted = true;
+}
+
+function updateCompass() {
+
+    const directions = [
+        "С", "СВ", "В", "ЮВ",
+        "Ю", "ЮЗ", "З", "СЗ"
+    ];
+
+    const i = Math.round(player.heading / 45) % 8;
+
+    $("heading").textContent =
+        Math.round(player.heading) + "°";
+
+    $("direction").textContent = directions[i];
+}
+
+
+/* ==================================================
+   9. 3D-ПРОЕКЦИЯ
+================================================== */
+
+function projectMonster(m) {
+
+    const distance = getDistance(
+        player.lat,
+        player.lng,
+        m.lat,
+        m.lng
+    );
+
+    const bearing = getBearing(
+        player.lat,
+        player.lng,
+        m.lat,
+        m.lng
+    );
+
+    const yaw = angleDifference(
+        bearing,
+        player.heading
+    );
+
+    const pitch = -player.pitch;
+
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    let x;
+    let y;
+
+    const horizontalLimit =
+        Math.tan(radians(CONFIG.horizontalFov / 2));
+
+    const verticalLimit =
+        Math.tan(radians(CONFIG.verticalFov / 2));
+
+    if (Math.abs(yaw) >= 89.5) {
+
+        x = yaw > 0 ? width * 2 : -width;
+
+    } else {
+
+        x = width / 2 +
+            (Math.tan(radians(yaw)) / horizontalLimit) *
+            width / 2;
+    }
+
+    if (Math.abs(pitch) >= 89) {
+
+        y = pitch > 0 ? height * 2 : -height;
+
+    } else {
+
+        y = height / 2 -
+            (Math.tan(radians(pitch)) / verticalLimit) *
+            height / 2;
+    }
+
+    return {
+        x,
+        y,
+        distance,
+        bearing,
+        yaw,
+        pitch
+    };
+}
+
+
+/* ==================================================
+   10. РАЗМЕР МОНСТРА
+================================================== */
+
+function getMonsterSize(distance) {
+
+    const t = clamp(
+        (30 - distance) / 28,
+        0,
+        1
+    );
+
+    return 30 + t * (CONFIG.maxSize - 30);
+}
+
+
+/* ==================================================
+   11. ОТОБРАЖЕНИЕ
+================================================== */
+
+function renderWorld() {
+
+    for (const m of monsters) {
+
+        let element = monsterElements.get(m.id);
+
+        if (!m.alive) {
+
+            if (element) {
+                element.remove();
+                monsterElements.delete(m.id);
+            }
+
+            continue;
+        }
+
+        const p = projectMonster(m);
+
+        if (p.distance > CONFIG.maxDistance) {
+
+            if (element) {
+                element.style.display = "none";
+            }
+
+            continue;
+        }
+
+        if (!element) {
+
+            element = document.createElement("div");
+
+            element.className = "monster";
+
+            const hpBox = document.createElement("div");
+            hpBox.className = "hpBox";
+
+            const hpBar = document.createElement("div");
+            hpBar.className = "hpBar";
+
+            hpBox.appendChild(hpBar);
+
+            const emoji = document.createElement("div");
+            emoji.className = "monsterEmoji";
+
+            const name = document.createElement("div");
+            name.className = "monsterName";
+
+            element.append(hpBox, emoji, name);
+
+            $("world").appendChild(element);
+
+            monsterElements.set(m.id, element);
+        }
+
+        element.style.display = "flex";
+
+        element.style.left = p.x + "px";
+        element.style.top = p.y + "px";
+
+        element.querySelector(".monsterEmoji").textContent =
+            m.emoji;
+
+        element.querySelector(".monsterEmoji").style.fontSize =
+            getMonsterSize(p.distance) + "px";
+
+        element.querySelector(".monsterName").textContent =
+            m.name + " · " + p.distance.toFixed(1) + " м";
+
+        element.querySelector(".hpBar").style.width =
+            clamp(m.hp / m.maxHp * 100, 0, 100) + "%";
+    }
+
+    updateCount();
+}
+
+
+/* ==================================================
+   12. РАЗМЕЩЕНИЕ
+================================================== */
+
+function startPlacement() {
+
+    if (!player.gpsReady) {
+        $("message").textContent =
+            "Сначала дождись подключения GPS.";
+        return;
+    }
+
+    placementMode = true;
+
+    ghostEmoji = randomEmoji();
+
+    $("ghostEmoji").textContent = ghostEmoji;
+    $("ghost").style.display = "block";
+
+    $("placeButton").textContent = "Стоп (Поставить)";
+
+    $("message").textContent =
+        "Выбери направление и подтверди размещение.";
+}
+
+function stopPlacement() {
+
+    if (!placementMode) return;
+
+    placementMode = false;
+
+    $("ghost").style.display = "none";
+
+    $("placeButton").textContent = "+1 объект";
+
+    const point = destinationPoint(
+        player.lat,
+        player.lng,
+        5,
+        player.heading
+    );
+
+    createMonster(
+        point.lat,
+        point.lng,
+        ghostEmoji,
+        "Новый монстр"
+    );
+
+    $("message").textContent =
+        "Монстр установлен на расстоянии 5 метров.";
+
+    renderWorld();
+}
+
+$("placeButton").addEventListener("click", () => {
+
+    if (placementMode) {
+        stopPlacement();
+    } else {
+        startPlacement();
+    }
+
+});
+
+
+/* ==================================================
+   13. ЗВУК
+================================================== */
+
+function playHitSound() {
+
+    try {
+
+        if (!audioContext) {
+            audioContext = new (
+                window.AudioContext ||
+                window.webkitAudioContext
+            )();
+        }
+
+        if (audioContext.state === "suspended") {
+            audioContext.resume();
+        }
+
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        osc.type = "sawtooth";
+
+        osc.frequency.setValueAtTime(
+            180, audioContext.currentTime
+        );
+
+        osc.frequency.exponentialRampToValueAtTime(
+            45, audioContext.currentTime + 0.15
+        );
+
+        gain.gain.setValueAtTime(
+            0.2, audioContext.currentTime
+        );
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.001, audioContext.currentTime + 0.18
+        );
+
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+
+        osc.start();
+        osc.stop(audioContext.currentTime + 0.2);
+
+    } catch (e) {
+        console.warn(e);
+    }
+}
+
+
+/* ==================================================
+   14. АТАКА
+================================================== */
+
+function attack() {
+
+    const candidates = monsters
+        .filter(m => m.alive)
+        .map(m => ({
+            monster: m,
+            p: projectMonster(m)
+        }))
+        .filter(item =>
+            item.p.distance <= CONFIG.attackDistance &&
+            Math.abs(item.p.yaw) <= 35 &&
+            Math.abs(item.p.pitch) <= 30
+        );
+
+    candidates.sort(
+        (a, b) => a.p.distance - b.p.distance
+    );
+
+    if (!candidates.length) {
+
+        $("message").textContent =
+            "Монстров рядом нет.";
+
+        return;
+    }
+
+    const target = candidates[0].monster;
+
+    target.hp = Math.max(
+        0,
+        target.hp - CONFIG.attackDamage
+    );
+
+    playHitSound();
+
+    $("flash").style.opacity = "1";
+
+    setTimeout(() => {
+        $("flash").style.opacity = "0";
+    }, 120);
+
+    if (target.hp <= 0) {
+
+        target.alive = false;
+
+        $("message").textContent =
+            target.emoji + " побеждён!";
+
+    } else {
+
+        $("message").textContent =
+            "Попадание! HP: " + target.hp;
+    }
+
+    saveMonsters();
+    renderWorld();
+}
+
+$("attackButton").addEventListener("click", attack);
+
+
+/* ==================================================
+   15. СИМУЛЯТОР ПК
+================================================== */
+
+function movePlayer(forward, right) {
+
+    if (!player.debug) return;
+
+    if (forward !== 0) {
+
+        const p = destinationPoint(
+            player.lat,
+            player.lng,
+            CONFIG.debugStep * forward,
+            player.heading
+        );
+
+        player.lat = p.lat;
+        player.lng = p.lng;
+    }
+
+    if (right !== 0) {
+
+        const p = destinationPoint(
+            player.lat,
+            player.lng,
+            CONFIG.debugStep * right,
+            normalizeAngle(player.heading + 90)
+        );
+
+        player.lat = p.lat;
+        player.lng = p.lng;
+    }
+
+    updateCoordinates();
+    renderWorld();
+}
+
+function rotateCamera(yaw, pitch) {
+
+    if (!player.debug) return;
+
+    player.heading = normalizeAngle(
+        player.heading + yaw
+    );
+
+    player.pitch = clamp(
+        player.pitch + pitch,
+        -85,
+        85
+    );
+
+    updateCompass();
+    renderWorld();
+}
+
+function updateCoordinates() {
+
+    $("coordinates").textContent =
+        player.lat.toFixed(6) + ", " +
+        player.lng.toFixed(6);
+}
+
+
+/* ==================================================
+   16. СЕНСОРНОЕ УПРАВЛЕНИЕ
+================================================== */
+
+// Удерживание кнопки поворота продолжает движение камеры.
+document.querySelectorAll("#touchControls button").forEach(button => {
+
+    let timer = null;
+
+    function apply() {
+
+        const yaw = Number(button.dataset.yaw || 0);
+        const pitch = Number(button.dataset.pitch || 0);
+
+        player.heading = normalizeAngle(
+            player.heading + yaw * 3
+        );
+
+        player.pitch = clamp(
+            player.pitch + pitch * 3,
+            -85,
+            85
+        );
+
+        updateCompass();
+        renderWorld();
+    }
+
+    button.addEventListener("pointerdown", event => {
+
+        event.preventDefault();
+
+        apply();
+
+        timer = setInterval(apply, 45);
+    });
+
+    function stop() {
+
+        if (timer !== null) {
+            clearInterval(timer);
+            timer = null;
+        }
+    }
+
+    button.addEventListener("pointerup", stop);
+    button.addEventListener("pointercancel", stop);
+    button.addEventListener("pointerleave", stop);
+});
+
+
+/* ==================================================
+   17. КЛАВИАТУРА ПК
+================================================== */
+
+window.addEventListener("keydown", event => {
+
+    const key = event.key.toLowerCase();
+
+    if ([
+        "w", "a", "s", "d",
+        "arrowup", "arrowdown",
+        "arrowleft", "arrowright", " "
+    ].includes(key)) {
+        event.preventDefault();
+    }
+
+    if (event.repeat) return;
+
+    if (key === "w") movePlayer(1, 0);
+    if (key === "s") movePlayer(-1, 0);
+    if (key === "a") movePlayer(0, -1);
+    if (key === "d") movePlayer(0, 1);
+
+    if (key === "arrowleft") rotateCamera(-5, 0);
+    if (key === "arrowright") rotateCamera(5, 0);
+    if (key === "arrowup") rotateCamera(0, -5);
+    if (key === "arrowdown") rotateCamera(0, 5);
+
+    if (key === " ") attack();
+});
+
+
+/* ==================================================
+   18. ОТЛАДКА
+================================================== */
+
+$("debugToggle").addEventListener("click", () => {
+
+    $("debug").classList.toggle("hidden");
+
+});
+
+function resetDebug() {
+
+    if (!player.debug) return;
+
+    player.lat = 0;
+    player.lng = 0;
+
+    player.heading = 0;
+    player.pitch = 0;
+
+    updateCoordinates();
+    updateCompass();
+    renderWorld();
+}
+
+
+/* ==================================================
+   19. ЗАПУСК
+================================================== */
+
+async function startGame() {
+
+    $("startButton").disabled = true;
+
+    $("message").textContent =
+        "Подключение камеры и датчиков...";
+
+    try {
+
+        // Разрешение датчиков запрашиваем после нажатия.
+        await startOrientation();
+
+        // Камера также запрашивает разрешение пользователя.
+        await startCamera();
+
+        // Переходим к настоящим GPS-координатам.
+        player.debug = false;
+
+        startGPS();
+
+        $("startButton").textContent = "AR запущен";
+
+        $("message").textContent =
+            "Камера подключена. Ожидание GPS...";
+
+    } catch (error) {
+
+        $("message").textContent =
+            "Ошибка запуска: " + error.message;
+
+        $("startButton").disabled = false;
+    }
+}
+
+$("startButton").addEventListener("click", startGame);
+
+
+/* ==================================================
+   20. ОБНОВЛЕНИЕ
+================================================== */
+
+function gameLoop() {
+
+    renderWorld();
+
+    requestAnimationFrame(gameLoop);
+}
+
+
+/* ==================================================
+   21. ИНИЦИАЛИЗАЦИЯ
+================================================== */
+
+loadMonsters();
+
+// Тестовые монстры создаются только если нет
+// сохранённых настоящих объектов.
+if (monsters.length === 0) {
+    createDemoWorld();
+}
+
+updateCount();
+updateCoordinates();
+updateCompass();
+
+renderWorld();
+gameLoop();
+
+window.addEventListener("resize", renderWorld);
+
+window.addEventListener("pagehide", () => {
+
+    if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+    }
+
+    stopCamera();
+});
+
+</script>
 
 </body>
 </html>
